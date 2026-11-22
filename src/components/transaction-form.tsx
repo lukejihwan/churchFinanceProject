@@ -1,5 +1,6 @@
 "use client";
 
+import { useKeepFormSubmit } from "@/lib/use-keep-form";
 import { useActionState, useState } from "react";
 import type { CategoryPath, TransactionKind } from "@/lib/ledger";
 import type { TxFormState } from "@/app/(app)/transactions/actions";
@@ -32,6 +33,7 @@ export function TransactionForm({
   showSaveAndContinue,
 }: Props) {
   const [state, formAction, pending] = useActionState<TxFormState, FormData>(action, {});
+  const onSubmit = useKeepFormSubmit(formAction);
   const [kindCode, setKindCode] = useState(defaults.kind);
   const [amountText, setAmountText] = useState(
     defaults.amount ? defaults.amount.toLocaleString("ko-KR") : "",
@@ -42,7 +44,7 @@ export function TransactionForm({
   const options = categories.filter((c) => c.is_active || c.id === defaults.category_id);
 
   return (
-    <form action={formAction} className="grid gap-4">
+    <form action={formAction} onSubmit={onSubmit} className="grid gap-4">
       <fieldset className="grid gap-1.5">
         <legend className="mb-1.5 text-sm text-muted">유형</legend>
         <div className="flex flex-wrap gap-2">

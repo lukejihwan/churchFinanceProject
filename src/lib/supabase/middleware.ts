@@ -28,8 +28,10 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const isLoginPage = request.nextUrl.pathname.startsWith("/login");
-  if (!user && !isLoginPage) {
+  const path = request.nextUrl.pathname;
+  const isLoginPage = path.startsWith("/login");
+  const isPublic = isLoginPage || path.startsWith("/setup");
+  if (!user && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";

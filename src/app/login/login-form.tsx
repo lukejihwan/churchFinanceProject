@@ -1,12 +1,14 @@
 "use client";
 
+import { useKeepFormSubmit } from "@/lib/use-keep-form";
 import { useActionState } from "react";
 import { login, type LoginState } from "./actions";
 
 export function LoginForm() {
   const [state, action, pending] = useActionState<LoginState, FormData>(login, {});
+  const onSubmit = useKeepFormSubmit(action);
   return (
-    <form action={action} className="grid gap-4">
+    <form action={action} onSubmit={onSubmit} className="grid gap-4">
       <label className="grid gap-1.5">
         <span className="text-sm text-muted">이름</span>
         <input

@@ -1,36 +1,61 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 교회 장부
 
-## Getting Started
+교회 부서(시심나) 회계 장부 웹앱입니다. 휴대폰에서 거래를 입력하고 잔액을 확인합니다.
 
-First, run the development server:
+- 화면·서버: TypeScript + Next.js (Vercel 배포)
+- DB·로그인: Supabase (PostgreSQL)
+- 데이터 구조와 권한: [`docs/data-model.md`](docs/data-model.md)
+
+## 1차 기능
+
+- 이름 + 비밀번호 로그인
+- 항목 관리 (계층형, 숨기기, 미사용 항목 삭제)
+- 거래 입력·수정·삭제 (삭제는 숨김 처리, 변경 이력 보관)
+- 월별 장부: 현재 잔액, 월 수입·지출(이체 제외), 거래별 누적 잔액
+- 처음 설정 화면(`/setup`): 장부와 관리자 계정을 한 번 만듦
+
+## 배포 방법
+
+### 1. Supabase
+
+1. [supabase.com](https://supabase.com)에서 새 프로젝트를 만듭니다. 리전은 **Northeast Asia (Seoul)**.
+2. **SQL Editor**에서 `supabase/migrations/20261117000000_init.sql` 내용을 붙여 넣고 실행합니다.
+3. **Authentication → Sign In / Providers**에서 **Allow new users to sign up**을 끕니다. 계정은 관리자만 만듭니다.
+4. **Project Settings → API**에서 아래 세 값을 확인합니다.
+   - Project URL
+   - `anon` (public) 키
+   - `service_role` 키 (비밀. 다른 곳에 공유하지 마세요)
+
+### 2. Vercel
+
+1. [vercel.com](https://vercel.com)에 GitHub 계정으로 로그인하고 이 저장소를 Import 합니다.
+2. **Environment Variables**에 아래 값을 넣습니다.
+
+   | 이름 | 값 |
+   |---|---|
+   | `NEXT_PUBLIC_SUPABASE_URL` | Supabase Project URL |
+   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `anon` 키 |
+   | `SUPABASE_SERVICE_ROLE_KEY` | `service_role` 키 |
+   | `SETUP_CODE` | 처음 설정 화면에서 쓸 코드 (직접 정함) |
+
+3. **Settings → Functions**에서 리전을 **Seoul (icn1)**로 바꾸면 더 빠릅니다.
+4. Deploy 합니다.
+
+### 3. 처음 설정
+
+1. 배포된 주소 뒤에 `/setup`을 붙여 엽니다.
+2. 장부 이름, 관리자 이름, 비밀번호, `SETUP_CODE`를 입력합니다.
+3. 로그인한 뒤 **항목** 탭에서 항목을 만듭니다.
+
+장부가 한 번 만들어지면 `/setup`은 더 이상 동작하지 않습니다.
+
+## 개발
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`.env.local`에 위 환경변수 네 개를 넣어야 합니다.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+DB 권한 테스트는 [`docs/data-model.md`](docs/data-model.md)의 "테스트 실행"을 참고하세요.
