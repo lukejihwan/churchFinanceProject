@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f4f6f5;
+  --surface: #ffffff;
+  --fg: #1b2420;
+  --muted: #5e6a63;
+  --line: #dfe4e1;
+  --accent: #1f6f5c;
+  --accent-fg: #ffffff;
+  --accent-soft: #e1eee9;
+  --in: #1f6f5c;
+  --out: #b0472c;
+  --danger: #b3261e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121614;
+    --surface: #1b201d;
+    --fg: #e4e9e6;
+    --muted: #98a49d;
+    --line: #2d3430;
+    --accent: #5fbd9f;
+    --accent-fg: #0f1a16;
+    --accent-soft: #1f342d;
+    --in: #6cc3a8;
+    --out: #e38a6c;
+    --danger: #f2827a;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-in: var(--in);
+  --color-out: var(--out);
+  --color-danger: var(--danger);
+  --font-sans: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 입력 요소 공통 */
+.field {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 16px; /* iOS 확대 방지 */
+}
+.field:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

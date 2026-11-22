@@ -1,0 +1,262 @@
+<title>시심나 장부 DB 구조</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* 레이아웃: 한 줄 읽기 폭의 문서형 페이지, 표는 각자 가로 스크롤 */
+:root {
+  --bg: #f6f7f5;
+  --surface: #ffffff;
+  --fg: #1d2420;
+  --muted: #5b665f;
+  --line: #d9ded9;
+  --accent: #1f6f5c;
+  --accent-soft: #e2efea;
+  --in: #1f6f5c;
+  --out: #a2492f;
+  --warn-bg: #fbf1dc;
+  --warn-fg: #7a5410;
+  --font-body: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141816; --surface: #1c211e; --fg: #e4e9e5; --muted: #9aa59e; --line: #2f3632;
+    --accent: #6cc3a8; --accent-soft: #20352e; --in: #6cc3a8; --out: #e08a6c;
+    --warn-bg: #3a2f17; --warn-fg: #f0cf8a; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141816; --surface: #1c211e; --fg: #e4e9e5; --muted: #9aa59e; --line: #2f3632;
+  --accent: #6cc3a8; --accent-soft: #20352e; --in: #6cc3a8; --out: #e08a6c;
+  --warn-bg: #3a2f17; --warn-fg: #f0cf8a; color-scheme: dark;
+}
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--font-body); font-size: 15px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 32px 64px;
+}
+main { max-width: 860px; margin: 0 auto; display: grid; gap: 48px; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.3; margin: 0; }
+h1 { font-size: 1.75rem; font-weight: 700; }
+h2 { font-size: 1.25rem; font-weight: 700; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1rem; font-weight: 700; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+p { margin: 0; }
+section { display: grid; gap: 16px; min-width: 0; }
+.lede { color: var(--muted); max-width: 65ch; }
+.eyebrow { font-size: 0.75rem; letter-spacing: 0.08em; color: var(--accent); font-weight: 700; }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+.tname { font-family: var(--font-mono); font-weight: 500; color: var(--accent); font-size: 0.9rem; }
+.scroll { overflow-x: auto; min-width: 0; }
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; font-size: 0.8rem; white-space: nowrap; }
+td:first-child { font-family: var(--font-mono); white-space: nowrap; }
+.tables { display: grid; gap: 28px; }
+.table-block { display: grid; gap: 8px; min-width: 0; }
+.table-block > p { color: var(--muted); font-size: 0.9rem; }
+.pill { display: inline-block; font-size: 0.75rem; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-family: var(--font-body); font-weight: 500; white-space: nowrap; }
+.in { color: var(--in); font-weight: 500; }
+.out { color: var(--out); font-weight: 500; }
+.center td, .center th { text-align: center; }
+.center td:first-child, .center th:first-child { text-align: left; font-family: var(--font-body); }
+.yes { color: var(--accent); font-weight: 700; }
+.no { color: var(--muted); }
+.flow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.step { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; display: grid; gap: 2px; }
+.step b { font-size: 0.9rem; }
+.step span { font-size: 0.78rem; color: var(--muted); }
+.step.done { border-color: var(--accent); }
+.arrow { color: var(--muted); }
+.notes { display: grid; gap: 6px; padding-left: 18px; margin: 0; }
+.decision { background: var(--warn-bg); color: var(--warn-fg); border-radius: 10px; padding: 18px 20px; display: grid; gap: 12px; }
+.decision h2 { border-color: currentColor; }
+.decision ol { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+pre.mermaid { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 0; }
+.check { font-variant-numeric: tabular-nums; }
+.check td:not(:first-child) { text-align: right; }
+.check td:first-child { font-family: var(--font-body); }
+</style>
+
+<main>
+  <header style="display:grid;gap:10px">
+    <span class="eyebrow">1단계 · 데이터 구조</span>
+    <h1>시심나 장부 DB 구조</h1>
+    <p class="lede">로그인, 항목, 청구자 지정, 거래·청구를 다루는 1단계 데이터 구조입니다. 영수증 사진(2단계)과 보고서(4단계)는 해당 단계에서 추가합니다. 회계연도는 12월 1일부터 11월 30일까지입니다.</p>
+  </header>
+
+  <section>
+    <h2>테이블 관계</h2>
+    <p class="lede">상자 하나가 테이블 하나입니다. 선은 "이 테이블이 저 테이블을 가리킨다"는 뜻이에요.</p>
+    <div class="scroll">
+<pre class="mermaid">
+erDiagram
+  ledgers ||--o{ ledger_members : "구성원"
+  profiles ||--o{ ledger_members : "소속"
+  ledgers ||--o{ categories : "항목"
+  categories ||--o{ categories : "하위 항목"
+  categories ||--o{ category_claimants : "청구자 지정"
+  profiles ||--o{ category_claimants : "지정받음"
+  ledgers ||--o{ transactions : "거래"
+  categories ||--o{ transactions : "분류"
+  transaction_kinds ||--o{ transactions : "유형"
+  profiles ||--o{ transactions : "입력·승인·이체"
+</pre>
+    </div>
+  </section>
+
+  <section>
+    <h2>테이블</h2>
+    <div class="tables">
+
+      <div class="table-block">
+        <h3><span class="tname">ledgers</span> 장부</h3>
+        <p>부서 하나가 장부 하나입니다. 지금은 시심나 하나지만 다른 부서도 추가할 수 있게 열어뒀어요.</p>
+        <div class="scroll"><table>
+          <tr><th>칸</th><th>설명</th></tr>
+          <tr><td>name</td><td>장부 이름 (예: 시심나)</td></tr>
+          <tr><td>fiscal_year_start_month</td><td>회계연도 시작 월. 12면 2025.12.1 ~ 2026.11.30 이 2026년도</td></tr>
+        </table></div>
+      </div>
+
+      <div class="table-block">
+        <h3><span class="tname">profiles</span> 사용자</h3>
+        <p>관리자가 이름과 초기 비밀번호(1111)로 만듭니다. 로그인은 이름 + 비밀번호.</p>
+        <div class="scroll"><table>
+          <tr><th>칸</th><th>설명</th></tr>
+          <tr><td>name</td><td>이름 = 로그인 아이디. 중복 불가. 본인이나 관리자가 변경 가능 (동명이인은 "김수연2"처럼)</td></tr>
+          <tr><td>login_email</td><td>내부용. 로그인 시스템이 이메일을 요구해서 자동으로 붙임. 사용자에게는 보이지 않음</td></tr>
+        </table></div>
+      </div>
+
+      <div class="table-block">
+        <h3><span class="tname">ledger_members</span> 구성원과 권한</h3>
+        <div class="scroll"><table>
+          <tr><th>칸</th><th>설명</th></tr>
+          <tr><td>ledger_id</td><td>어느 장부의</td></tr>
+          <tr><td>user_id</td><td>누가</td></tr>
+          <tr><td>role</td><td><span class="pill">admin</span> 관리자 · <span class="pill">treasurer</span> 회계 담당 · <span class="pill">member</span> 입력자</td></tr>
+        </table></div>
+      </div>
+
+      <div class="table-block">
+        <h3><span class="tname">categories</span> 항목</h3>
+        <p>엑셀의 <code>시심나/운영비/CM모임/4CM</code>를 한 칸씩 나눠 상위 항목을 가리키게 저장합니다. 상위 항목을 보면 하위가 모두 합산돼요.</p>
+        <div class="scroll"><table>
+          <tr><th>칸</th><th>설명</th></tr>
+          <tr><td>name</td><td>항목 이름 (예: 4CM)</td></tr>
+          <tr><td>parent_id</td><td>상위 항목 (예: CM모임). 맨 위 항목은 비어 있음</td></tr>
+          <tr><td>sort_order</td><td>화면 표시 순서</td></tr>
+          <tr><td>is_active</td><td>사용 여부. 거래가 있는 항목은 지우지 않고 숨김</td></tr>
+        </table></div>
+      </div>
+
+      <div class="table-block">
+        <h3><span class="tname">category_claimants</span> 항목별 청구자</h3>
+        <p>누가 어느 항목에 청구할 수 있는지, 무엇을 볼 수 있는지 정합니다.</p>
+        <div class="scroll"><table>
+          <tr><th>칸</th><th>설명</th></tr>
+          <tr><td>category_id</td><td>항목 (예: 4CM). 하위 항목이 있으면 하위까지 포함</td></tr>
+          <tr><td>user_id</td><td>청구자 (예: 선영)</td></tr>
+          <tr><td>view_scope</td><td><span class="pill">own</span> 본인 청구만 보기 · <span class="pill">category</span> 그 항목의 모든 거래 보기. 둘 다 남은 예산은 보임</td></tr>
+        </table></div>
+      </div>
+
+      <div class="table-block">
+        <h3><span class="tname">transaction_kinds</span> 거래 유형</h3>
+        <p>행을 추가하면 새 유형이 생깁니다.</p>
+        <div class="scroll"><table class="center">
+          <tr><th>유형</th><th>방향</th><th>항목</th><th>수입·지출 집계</th><th>입력자 사용</th></tr>
+          <tr><td>예산수령 <code>budget</code></td><td class="in">수입</td><td>필수</td><td class="yes">포함</td><td class="no">✕</td></tr>
+          <tr><td>회비 <code>dues</code></td><td class="in">수입</td><td>필수</td><td class="yes">포함</td><td class="no">✕</td></tr>
+          <tr><td>기타수입 <code>income</code></td><td class="in">수입</td><td>필수</td><td class="yes">포함</td><td class="no">✕</td></tr>
+          <tr><td>지출 <code>expense</code></td><td class="out">지출</td><td>필수</td><td class="yes">포함</td><td class="yes">○</td></tr>
+          <tr><td>환불 <code>refund</code></td><td>양쪽</td><td>필수</td><td class="yes">포함</td><td class="no">✕</td></tr>
+          <tr><td>이체 <code>transfer</code></td><td>양쪽</td><td>없음</td><td class="no">제외 (잔액에만 반영)</td><td class="no">✕</td></tr>
+        </table></div>
+      </div>
+
+      <div class="table-block">
+        <h3><span class="tname">transactions</span> 거래·청구</h3>
+        <p>엑셀 Transactions 시트의 한 줄에 해당합니다. 청구도 같은 테이블에 들어가고 상태로 구분해요.</p>
+        <div class="scroll"><table>
+          <tr><th>칸</th><th>설명</th><th>엑셀 대응</th></tr>
+          <tr><td>occurred_on</td><td>사용일 (영수증 날짜)</td><td>날짜</td></tr>
+          <tr><td>posted_on</td><td>통장 반영일. 청구는 회계 담당의 <b>이체일</b>. 잔액은 이 날짜 기준</td><td>(새로 생김)</td></tr>
+          <tr><td>kind</td><td>거래 유형</td><td>(새로 생김)</td></tr>
+          <tr><td>category_id</td><td>항목</td><td>항목</td></tr>
+          <tr><td>description</td><td>내용</td><td>내용</td></tr>
+          <tr><td>direction, amount</td><td>수입/지출과 금액(원)</td><td>수입, 지출</td></tr>
+          <tr><td>status</td><td>승인 대기 · 이체 대기 · 완료 · 반려</td><td>처리여부</td></tr>
+          <tr><td>created_by</td><td>입력한 사람 (자동)</td><td>(새로 생김)</td></tr>
+          <tr><td>reviewed_by, review_note</td><td>승인·반려한 사람과 반려 사유 (자동)</td><td>(새로 생김)</td></tr>
+          <tr><td>posted_by</td><td>이체 처리한 사람 (자동)</td><td>(새로 생김)</td></tr>
+          <tr><td>memo</td><td>메모</td><td>J열 메모</td></tr>
+          <tr><td>deleted_at</td><td>삭제 표시. 실제로 지우지 않고 숨김</td><td>(새로 생김)</td></tr>
+        </table></div>
+        <p>누적 잔액은 저장하지 않고 조회할 때 계산합니다. 중간 거래를 고쳐도 잔액이 어긋나지 않아요.</p>
+      </div>
+
+      <div class="table-block">
+        <h3><span class="tname">audit_log</span> 변경 이력</h3>
+        <p>거래, 항목, 청구자 지정, 구성원이 바뀔 때마다 누가 언제 무엇을 바꿨는지 자동으로 남습니다. 회계 담당만 볼 수 있어요.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>청구 흐름</h2>
+    <div class="flow" role="list">
+      <div class="step" role="listitem"><b>청구</b><span>입력자 · 사용일, 금액, 내용</span></div>
+      <span class="arrow" aria-hidden="true">→</span>
+      <div class="step" role="listitem"><b>승인</b><span>회계 담당</span></div>
+      <span class="arrow" aria-hidden="true">→</span>
+      <div class="step done" role="listitem"><b>완료</b><span>회계 담당이 이체하고 이체일 입력 · 장부 반영</span></div>
+    </div>
+    <ul class="notes">
+      <li>반려하면 사유가 남고, 입력자가 고쳐서 다시 올리면 승인 대기로 돌아갑니다.</li>
+      <li>입력자는 승인 전까지만 본인 청구를 고칠 수 있습니다.</li>
+      <li>회계 담당이 직접 입력하는 거래(예산수령, 회비 등)는 바로 완료 상태로 저장됩니다.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>권한</h2>
+    <div class="scroll"><table class="center">
+      <tr><th></th><th>관리자</th><th>회계 담당</th><th>입력자</th></tr>
+      <tr><td>계정 생성, 권한 변경</td><td class="yes">○</td><td class="no">✕</td><td class="no">✕</td></tr>
+      <tr><td>이름(아이디) 변경</td><td>모든 구성원</td><td>본인</td><td>본인</td></tr>
+      <tr><td>항목 관리, 청구자 지정</td><td class="yes">○</td><td class="yes">○</td><td class="no">✕</td></tr>
+      <tr><td>장부 전체·누적 잔액 보기</td><td class="yes">○</td><td class="yes">○</td><td class="no">✕</td></tr>
+      <tr><td>거래 보기</td><td>전체</td><td>전체</td><td>지정 범위만</td></tr>
+      <tr><td>남은 예산 보기</td><td>전체</td><td>전체</td><td>지정 항목만</td></tr>
+      <tr><td>입력</td><td>모든 유형</td><td>모든 유형</td><td>지정 항목 지출 청구만</td></tr>
+      <tr><td>승인, 반려, 이체 처리</td><td class="yes">○</td><td class="yes">○</td><td class="no">✕</td></tr>
+      <tr><td>삭제</td><td colspan="3">숨김만 가능 · 실제 삭제 불가</td></tr>
+    </table></div>
+    <p class="lede">권한은 화면이 아니라 DB에서 막습니다. 앱을 우회해서 직접 요청해도 같은 규칙이 적용돼요.</p>
+  </section>
+
+  <section>
+    <h2>엑셀 데이터로 검증한 결과</h2>
+    <p class="lede">엑셀 거래 453건을 이 구조에 넣고 계산한 결과입니다.</p>
+    <div class="scroll"><table class="check">
+      <tr><th>항목</th><th>엑셀</th><th>새 구조</th></tr>
+      <tr><td>최종 잔액</td><td>2,284,383</td><td>2,284,383 ✓</td></tr>
+      <tr><td>운영비 수입 / 지출</td><td>10,160,000 / 8,006,720</td><td>같음 ✓</td></tr>
+      <tr><td>행사비 수입 / 지출</td><td>28,040,085 / 27,672,480</td><td>같음 ✓</td></tr>
+      <tr><td>이체로 분류된 오송금·본교회 송금 10건</td><td>수입·지출에 섞여 있음</td><td>들어옴 445,900 = 나감 445,900</td></tr>
+    </table></div>
+  </section>
+
+  <section class="decision">
+    <h2>결정이 필요한 것: CM 예산</h2>
+    <p>엑셀에서는 CM 예산을 <code>CM모임</code>에 한꺼번에 받고(분기 60만 원), 지출은 <code>4CM</code>, <code>5CM</code>에 기록하고 있어요. 이대로면 4CM 리더 화면에서 남은 예산이 계속 음수로 보입니다.</p>
+    <ol type="A">
+      <li><b>(가) 추천</b> · 예산을 받을 때 CM별로 나눠 기록 (예: 8개 CM에 75,000원씩). CM별 남은 예산이 정확히 보임</li>
+      <li><b>(나)</b> · CM별 대신 CM모임 전체의 남은 예산을 보여줌</li>
+      <li><b>(다)</b> · CM별 한도만 따로 정해두고 한도 대비 사용액을 보여줌</li>
+    </ol>
+  </section>
+</main>
