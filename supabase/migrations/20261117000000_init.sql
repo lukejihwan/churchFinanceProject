@@ -761,7 +761,14 @@ $$;
 
 
 -- =====================================================================
--- 실행 권한
+-- 접근 권한
+-- Supabase 프로젝트의 "새 테이블 자동 공개" 설정과 상관없이 동작하도록 직접 부여한다.
+-- 실제로 누가 어떤 행을 읽고 쓰는지는 위의 RLS 정책과 트리거가 제한한다.
 -- =====================================================================
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
+grant execute on all functions in schema public to authenticated, service_role;
+
+-- 로그인 전(anon)에는 이름으로 로그인 이메일을 찾는 함수만 쓸 수 있다.
 revoke execute on function public.resolve_login_email(text) from public;
 grant execute on function public.resolve_login_email(text) to anon, authenticated;

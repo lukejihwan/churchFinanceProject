@@ -27,7 +27,6 @@ language sql stable
 as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 grant execute on function auth.uid() to anon, authenticated, service_role;
 
-grant usage on schema public to anon, authenticated, service_role;
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
-alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+-- 테이블 자동 공개(default privileges)는 일부러 넣지 않는다.
+-- Supabase 에서 "새 테이블 자동 공개"를 끈 프로젝트와 같은 조건에서, 마이그레이션의
+-- 명시적 GRANT 만으로 동작하는지 확인하기 위해서다.
