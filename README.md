@@ -19,8 +19,12 @@
 ### 1. Supabase
 
 1. [supabase.com](https://supabase.com)에서 새 프로젝트를 만듭니다. 리전은 **Northeast Asia (Seoul)**.
-2. **SQL Editor**에서 `supabase/migrations/20261117000000_init.sql` 내용을 붙여 넣고 실행합니다.
+2. **Project Settings → Integrations → GitHub Integration**에서 이 저장소를 연결합니다.
+   - Working directory: `.`
+   - Deploy to production: 켜기, Production branch name: `main`
+   - `main`에 변경이 올라오면 `supabase/migrations/`의 아직 적용되지 않은 파일이 자동으로 실행됩니다.
 3. **Authentication → Sign In / Providers**에서 **Allow new users to sign up**을 끕니다. 계정은 관리자만 만듭니다.
+   (GitHub 연결은 DB 마이그레이션만 적용하고 로그인 설정은 적용하지 않습니다.)
 4. **Project Settings → API**에서 아래 세 값을 확인합니다.
    - Project URL
    - `anon` (public) 키
@@ -29,6 +33,7 @@
 ### 2. Vercel
 
 1. [vercel.com](https://vercel.com)에 GitHub 계정으로 로그인하고 이 저장소를 Import 합니다.
+   운영 브랜치는 `main`입니다(Settings → Git → Production Branch).
 2. **Environment Variables**에 아래 값을 넣습니다.
 
    | 이름 | 값 |
@@ -48,6 +53,11 @@
 3. 로그인한 뒤 **항목** 탭에서 항목을 만듭니다.
 
 장부가 한 번 만들어지면 `/setup`은 더 이상 동작하지 않습니다.
+
+## DB 변경 방법
+
+`supabase/migrations/`에 새 SQL 파일을 `YYYYMMDDHHMMSS_설명.sql` 이름으로 추가하고 `main`에 올리면
+Supabase가 자동으로 적용합니다. 이미 적용된 파일은 수정하지 말고, 바꿀 내용은 새 파일로 추가하세요.
 
 ## 개발
 
