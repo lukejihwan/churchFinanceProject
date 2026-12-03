@@ -52,32 +52,48 @@ insert into auth.users (email, raw_user_meta_data) values
   ('u1@login.local', '{"name":"회계"}'),
   ('u2@login.local', '{"name":"선영"}'),
   ('u3@login.local', '{"name":"지환"}'),
-  ('u4@login.local', '{"name":"외부인"}');
+  ('u4@login.local', '{"name":"외부인"}'),
+  ('u5@login.local', '{"name":"관리자"}'),
+  ('u6@login.local', '{"name":"찬양회계"}');
 
 set client_min_messages = notice;
-select tst.eq((select count(*) from public.profiles)::int, 4, '계정 생성 시 프로필 자동 생성');
+select tst.eq((select count(*) from public.profiles)::int, 6, '계정 생성 시 프로필 자동 생성');
 
 -- ---------------------------------------------------------------------
--- 관리자: 장부, 구성원, 항목, 청구자
+-- 전체 관리자: 부서(장부) 만들기
 -- ---------------------------------------------------------------------
+-- 첫 전체 관리자는 처음 설정 화면(서버, service role)이 만든다
+insert into public.super_admins (user_id) select id from public.profiles where name = '관리자';
+
 set role authenticated;
 select tst.as_user('회계');
+select tst.fails($q$select public.create_ledger('몰래')$q$, '전체 관리자만', '일반 사용자는 부서 생성 불가');
+
+select tst.as_user('관리자');
 insert into tst.ids values ('ledger', public.create_ledger('시심나'));
+insert into tst.ids values ('ledger2', public.create_ledger('찬양팀'));
+select tst.eq((select count(*) from public.ledgers)::int, 2, '전체 관리자는 모든 부서 조회');
 
-select tst.eq(
-  (select role::text from public.ledger_members
-   where user_id = auth.uid() and ledger_id = (select v from tst.ids where k = 'ledger')),
-  'admin', '장부를 만든 사람은 admin');
-
--- 관리자는 아직 구성원이 아닌 사람의 프로필을 볼 수 없다.
--- 실제 앱에서는 "계정 만들기"를 서버(service role)가 계정 생성 + 구성원 추가로 한 번에 처리한다.
-select tst.eq((select count(*) from public.profiles)::int, 1, '관리자는 장부 밖 사용자 프로필을 볼 수 없음');
+-- 구성원 등록은 실제 앱에서 서버(service role)가 계정 생성과 함께 처리한다
 reset role;
+insert into public.ledger_members (ledger_id, user_id, role)
+select (select v from tst.ids where k = 'ledger'), id, 'treasurer' from public.profiles where name = '회계';
 insert into public.ledger_members (ledger_id, user_id, role)
 select (select v from tst.ids where k = 'ledger'), id, 'member'
 from public.profiles where name in ('선영', '지환', '외부인');
+insert into public.ledger_members (ledger_id, user_id, role)
+select (select v from tst.ids where k = 'ledger2'), id, 'treasurer' from public.profiles where name = '찬양회계';
+
 set role authenticated;
-select tst.eq((select count(*) from public.profiles)::int, 4, '구성원이 된 뒤에는 이름 조회 가능');
+select tst.as_user('관리자');
+select tst.fails(format($q$insert into public.ledger_members (ledger_id, user_id, role)
+                 select %L, id, 'admin' from public.profiles where name = '외부인'$q$,
+                 (select v from tst.ids where k = 'ledger2')),
+                 'ledger_members_no_admin_role', '부서별 admin 역할은 더 이상 쓰지 않음');
+
+select tst.as_user('회계');
+select tst.eq((select count(*) from public.ledgers)::int, 1, '회계담당은 자기 부서만 조회');
+select tst.eq((select count(*) from public.profiles)::int, 4, '회계담당은 같은 부서 사람만 조회 (다른 부서 회계담당은 안 보임)');
 
 insert into public.categories (id, ledger_id, parent_id, name)
 select gen_random_uuid(), (select v from tst.ids where k = 'ledger'), null, '시심나'
@@ -233,6 +249,105 @@ select tst.eq((select count(*) from public.audit_log where table_name = 'transac
               true, '변경 이력 기록');
 
 -- ---------------------------------------------------------------------
+-- 부서 분리: 다른 부서 회계담당은 시심나를 못 본다
+-- ---------------------------------------------------------------------
+select tst.as_user('찬양회계');
+select tst.eq((select count(*) from public.ledgers)::int, 1, '다른 부서 회계담당은 자기 부서만 조회');
+select tst.eq((select count(*) from public.transactions)::int, 0, '다른 부서 거래 조회 불가');
+select tst.eq((select count(*) from public.categories)::int, 0, '다른 부서 항목 조회 불가');
+select tst.eq((select count(*) from public.ledger_entries)::int, 0, '다른 부서 장부(누적 잔액) 조회 불가');
+select tst.eq((select count(*) from public.ledger_members)::int, 1, '다른 부서 구성원 조회 불가');
+select tst.eq((select count(*) from public.audit_log where ledger_id = (select v from tst.ids where k = 'ledger'))::int,
+              0, '다른 부서 변경 이력 조회 불가');
+select tst.fails(format($q$insert into public.categories (ledger_id, name) values (%L, '침입')$q$,
+                 (select v from tst.ids where k = 'ledger')),
+                 'row-level security', '다른 부서에 항목 추가 불가');
+select tst.fails(format($q$insert into public.transactions (ledger_id, kind, direction, category_id, amount, description, occurred_on, status)
+                 values (%L, 'expense', 'out', %L, 1000, '침입', '2026-01-01', 'completed')$q$,
+                 (select v from tst.ids where k = 'ledger'), :'cm4_id'),
+                 '항목이 이 장부에 속하지 않습니다', '다른 부서 항목으로 거래 입력 불가');
+select tst.fails(format($q$insert into public.transactions (ledger_id, kind, direction, amount, description, occurred_on, status)
+                 values (%L, 'transfer', 'out', 1000, '침입', '2026-01-01', 'completed')$q$,
+                 (select v from tst.ids where k = 'ledger')),
+                 '회계 담당자만', '다른 부서에 거래 입력 불가 (그 부서 회계담당이 아님)');
+update public.transactions set amount = 1 where ledger_id = (select v from tst.ids where k = 'ledger');
+select tst.fails(format($q$insert into public.ledger_members (ledger_id, user_id, role)
+                 select %L, auth.uid(), 'treasurer'$q$, (select v from tst.ids where k = 'ledger')),
+                 'row-level security', '다른 부서 회계담당으로 스스로 등록 불가');
+
+-- ---------------------------------------------------------------------
+-- 전체 관리자: 모든 부서를 보고 수정
+-- ---------------------------------------------------------------------
+select tst.as_user('관리자');
+select tst.eq((select count(*) from public.transactions)::int, 7, '전체 관리자는 다른 부서 거래 전체 조회');
+select tst.eq((select count(*) from public.transactions where amount = 1)::int, 0, '다른 부서 회계담당의 수정 시도는 반영 안 됨');
+update public.transactions set memo = '관리자 확인' where description = '1분기 4CM 예산';
+select tst.eq((select memo from public.transactions where description = '1분기 4CM 예산'),
+              '관리자 확인', '전체 관리자는 부서 소속이 아니어도 거래 수정');
+select tst.eq((select count(*) from public.ledger_entries)::int > 0, true, '전체 관리자는 장부(누적 잔액) 조회');
+
+-- 전체 관리자 여러 명
+insert into public.super_admins (user_id) select id from public.profiles where name = '찬양회계';
+select tst.as_user('찬양회계');
+select tst.eq((select count(*) from public.ledgers)::int, 2, '추가된 전체 관리자도 모든 부서 조회');
+delete from public.super_admins where user_id = auth.uid();
+select tst.as_user('관리자');
+select tst.fails($q$delete from public.super_admins$q$, '최소 한 명', '마지막 전체 관리자는 해제 불가');
+
+-- ---------------------------------------------------------------------
+-- 회계담당의 구성원 관리
+-- ---------------------------------------------------------------------
+select tst.as_user('회계');
+select tst.fails($q$insert into public.super_admins (user_id) select auth.uid()$q$,
+                 'row-level security', '회계담당은 스스로 전체 관리자가 될 수 없음');
+select tst.fails($q$select public.create_ledger('몰래')$q$, '전체 관리자만', '회계담당은 부서 생성 불가');
+
+-- 같은 부서 사람을 회계담당으로 지정
+update public.ledger_members set role = 'treasurer'
+where ledger_id = (select v from tst.ids where k = 'ledger')
+  and user_id = (select id from public.profiles where name = '외부인');
+select tst.eq((select count(*) from public.ledger_members
+               where ledger_id = (select v from tst.ids where k = 'ledger') and role = 'treasurer')::int,
+              2, '회계담당은 같은 부서 사람을 회계담당으로 지정');
+
+-- 다른 부서 구성원은 건드릴 수 없다
+select tst.fails(format($q$insert into public.ledger_members (ledger_id, user_id, role) select %L, auth.uid(), 'member'$q$,
+                 (select v from tst.ids where k = 'ledger2')),
+                 'row-level security', '다른 부서에 구성원 추가 불가');
+
+-- 새 회계담당(외부인)이 기존 회계담당(회계)을 입력자로 바꿀 수 있다
+select tst.as_user('외부인');
+update public.ledger_members set role = 'member'
+where ledger_id = (select v from tst.ids where k = 'ledger')
+  and user_id = (select id from public.profiles where name = '회계');
+select tst.eq((select role::text from public.ledger_members
+               where ledger_id = (select v from tst.ids where k = 'ledger')
+                 and user_id = (select id from public.profiles where name = '회계')),
+              'member', '회계담당은 다른 회계담당 해제');
+select tst.fails(format($q$update public.ledger_members set role = 'member' where ledger_id = %L and user_id = auth.uid()$q$,
+                 (select v from tst.ids where k = 'ledger')),
+                 '마지막 회계담당', '부서의 마지막 회계담당은 해제 불가');
+select tst.fails(format($q$delete from public.ledger_members where ledger_id = %L and user_id = auth.uid()$q$,
+                 (select v from tst.ids where k = 'ledger')),
+                 '마지막 회계담당', '마지막 회계담당은 부서에서 빠질 수도 없음');
+
+-- 입력자는 자기 역할을 올릴 수 없다
+select tst.as_user('회계');
+update public.ledger_members set role = 'treasurer'
+where ledger_id = (select v from tst.ids where k = 'ledger') and user_id = auth.uid();
+select tst.eq((select role::text from public.ledger_members
+               where ledger_id = (select v from tst.ids where k = 'ledger') and user_id = auth.uid()),
+              'member', '입력자는 스스로 회계담당이 될 수 없음');
+
+-- 원래대로: 회계 = 회계담당, 외부인 = 입력자
+select tst.as_user('외부인');
+update public.ledger_members set role = 'treasurer'
+where ledger_id = (select v from tst.ids where k = 'ledger')
+  and user_id = (select id from public.profiles where name = '회계');
+update public.ledger_members set role = 'member'
+where ledger_id = (select v from tst.ids where k = 'ledger') and user_id = auth.uid();
+
+-- ---------------------------------------------------------------------
 -- 이름(아이디) 변경과 로그인
 -- ---------------------------------------------------------------------
 select tst.as_user('선영');
@@ -246,7 +361,7 @@ select tst.as_user('회계');
 update public.profiles set name = '황지환' where name = '지환';
 select tst.eq((select array_agg(name order by name) from public.profiles)::text[],
               (select array_agg(n order by n) from unnest(array['외부인', '염선영', '황지환', '회계']) n),
-              '본인·admin 만 이름 변경');
+              '본인·회계담당만 이름 변경');
 
 reset role;
 set role anon;

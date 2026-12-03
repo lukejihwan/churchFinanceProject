@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { getLedgerContext, isTreasurer } from "@/lib/ledger";
+import { getLedgerContext, isTreasurer, ROLE_LABELS } from "@/lib/ledger";
+import { LedgerSwitcher } from "@/components/ledger-switcher";
 import { logout } from "@/app/login/actions";
 import { NavLinks } from "@/components/nav-links";
 
@@ -10,11 +11,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="mx-auto min-h-dvh max-w-2xl pb-28">
       <header className="sticky top-0 z-10 border-b border-line bg-bg/95 backdrop-blur pt-[env(safe-area-inset-top)]">
         <div className="flex items-center justify-between gap-3 px-4 py-3">
-          <Link href="/" className="text-lg font-bold">
-            {ctx.ledgerName} 장부
-          </Link>
+          {ctx.ledgers.length > 1 ? (
+            <LedgerSwitcher ledgers={ctx.ledgers} currentId={ctx.ledgerId} />
+          ) : (
+            <Link href="/" className="text-lg font-bold">
+              {ctx.ledgerName} 장부
+            </Link>
+          )}
           <div className="flex items-center gap-3 text-sm text-muted">
-            <span>{ctx.userName}</span>
+            <span>
+              {ctx.userName}
+              <span className="ml-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent">
+                {ROLE_LABELS[ctx.role]}
+              </span>
+            </span>
             <form action={logout}>
               <button type="submit" className="underline underline-offset-2">
                 로그아웃

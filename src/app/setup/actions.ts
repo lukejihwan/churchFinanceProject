@@ -48,10 +48,15 @@ export async function runSetup(_prev: SetupState, formData: FormData): Promise<S
     return { error: `장부를 만들지 못했습니다: ${ledgerError.message}` };
   }
 
-  const { error: memberError } = await admin
-    .from("ledger_members")
-    .insert({ ledger_id: ledger.id, user_id: created.user.id, role: "admin" });
+  // 처음 만든 사람은 전체 관리자이면서 이 부서의 회계담당이 된다.
+  const { error: superError } = await admin.from("super_admins").insert({ user_id: created.user.id });
+  const { error: memberError } = superError
+    ? { error: superError }
+    : await admin
+        .from("ledger_members")
+        .insert({ ledger_id: ledger.id, user_id: created.user.id, role: "treasurer" });
   if (memberError) {
+    await admin.from("super_admins").delete().eq("user_id", created.user.id);
     await admin.from("ledgers").delete().eq("id", ledger.id);
     await admin.auth.admin.deleteUser(created.user.id);
     return { error: `관리자를 장부에 등록하지 못했습니다: ${memberError.message}` };
