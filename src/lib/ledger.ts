@@ -78,13 +78,8 @@ export const getLedgerContext = cache(async (): Promise<LedgerContext> => {
   }
   for (const m of memberships ?? []) memberRoles.set(m.ledger_id, m.role as Role);
 
-  if (ledgers.length === 0) {
-    throw new Error(
-      isSuperAdmin
-        ? "아직 부서(장부)가 없습니다."
-        : "소속된 부서가 없습니다. 회계담당이나 관리자에게 등록을 요청하세요.",
-    );
-  }
+  // 볼 수 있는 부서가 없으면(부서에서 제외된 경우 등) 안내 화면으로 보낸다.
+  if (ledgers.length === 0) redirect("/no-ledger");
 
   const cookieStore = await cookies();
   const wanted = cookieStore.get(LEDGER_COOKIE)?.value;
