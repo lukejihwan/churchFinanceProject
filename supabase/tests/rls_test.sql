@@ -363,6 +363,65 @@ select tst.eq((select array_agg(name order by name) from public.profiles)::text[
               (select array_agg(n order by n) from unnest(array['외부인', '염선영', '황지환', '회계']) n),
               '본인·회계담당만 이름 변경');
 
+-- ---------------------------------------------------------------------
+-- 통장 잔고 확인: 잔액을 줄이는 처리는 잔고가 있을 때만
+-- ---------------------------------------------------------------------
+select tst.as_user('회계');
+select tst.eq((select running_balance from public.ledger_entries
+               where ledger_id = (select v from tst.ids where k = 'ledger')
+               order by posted_on desc, created_at desc limit 1),
+              96000::bigint, '잔고 확인 전 장부 잔액 96,000');
+select tst.fails(format($q$insert into public.transactions (ledger_id, kind, direction, category_id, amount, description, occurred_on, status)
+                 values (%L, 'expense', 'out', %L, 100000, '잔고 초과 지출', '2026-03-01', 'completed')$q$,
+                 (select v from tst.ids where k = 'ledger'), :'cm4_id'),
+                 '통장 잔액이 부족', '회계담당 직접 지출도 잔고를 넘으면 불가');
+insert into public.transactions (ledger_id, kind, direction, category_id, amount, description, occurred_on, status)
+values ((select v from tst.ids where k = 'ledger'), 'expense', 'out', :'cm5_id', 96000, '잔고 딱 맞는 지출', '2026-03-01', 'completed');
+select tst.eq((select count(*) from public.transactions where description = '잔고 딱 맞는 지출')::int, 1, '잔고 0원까지는 지출 가능');
+update public.transactions set deleted_at = now() where description = '잔고 딱 맞는 지출';
+select tst.eq((select deleted_at is not null from public.transactions where description = '잔고 딱 맞는 지출'), true, '지출 삭제(잔액 증가)는 항상 가능');
+
+-- 예산이 없는 항목(4CM 예산을 다 씀)에도 청구는 자유롭게
+select tst.as_user('염선영');
+insert into public.transactions (ledger_id, kind, direction, category_id, amount, description, occurred_on)
+values ((select v from tst.ids where k = 'ledger'), 'expense', 'out', :'cm4_id', 90000, '예산 없는 청구', '2026-03-02');
+select tst.eq((select status::text from public.transactions where description = '예산 없는 청구'), 'pending', '예산이 없어도 청구 가능');
+
+select tst.as_user('회계');
+update public.transactions set status = 'approved' where description = '예산 없는 청구';
+select tst.eq((select status::text from public.transactions where description = '예산 없는 청구'), 'approved', '승인은 잔고와 무관');
+-- 통장(96,000)에 다른 항목 돈이 있으므로 4CM 예산이 없어도 이체 가능 → 4CM 선지급
+update public.transactions set status = 'completed', posted_on = '2026-03-03' where description = '예산 없는 청구';
+select tst.eq((select status::text from public.transactions where description = '예산 없는 청구'), 'completed', '항목 예산이 없어도 통장 잔고가 있으면 이체 처리');
+
+select tst.as_user('염선영');
+select tst.eq((select remaining from public.my_claim_categories((select v from tst.ids where k = 'ledger'))),
+              (75000 - 10000 - 28000 - 90000)::bigint, '선지급한 항목은 남은 예산이 마이너스');
+select tst.as_user('회계');
+insert into public.transactions (ledger_id, kind, direction, category_id, amount, description, occurred_on, status)
+values ((select v from tst.ids where k = 'ledger'), 'expense', 'out', :'cm5_id', 6000, '잔고 0으로', '2026-03-04', 'completed');
+-- 이체를 되돌리면(완료 → 승인) 90,000원이 통장으로 돌아오므로, 다른 지출로 다시 잔고를 0원으로 만든다
+update public.transactions set status = 'approved' where description = '예산 없는 청구';
+insert into public.transactions (ledger_id, kind, direction, category_id, amount, description, occurred_on, status)
+values ((select v from tst.ids where k = 'ledger'), 'expense', 'out', :'cm5_id', 90000, '잔고 다시 0으로', '2026-03-04', 'completed');
+-- 잔고 0원: 이제 이체·입금 삭제·지출 증액 모두 막힌다
+select tst.fails($q$update public.transactions set status = 'completed', posted_on = '2026-03-05' where description = '예산 없는 청구'$q$,
+                 '통장 잔액이 부족', '잔고가 없으면 이체 처리 불가');
+select tst.fails($q$update public.transactions set deleted_at = now() where description = '1분기 5CM 예산'$q$,
+                 '통장 잔액이 부족', '입금 기록 삭제로 잔고가 마이너스가 되면 불가');
+select tst.fails($q$update public.transactions set amount = 7000 where description = '잔고 0으로'$q$,
+                 '통장 잔액이 부족', '지출 금액을 늘려 잔고가 마이너스가 되면 불가');
+
+-- 관리 작업(기존 데이터 옮기기)은 예외: service role 요청에는 로그인 사용자가 없다
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+insert into public.transactions (ledger_id, kind, direction, category_id, amount, description, occurred_on, status, posted_on, created_by)
+values ((select v from tst.ids where k = 'ledger'), 'expense', 'out', :'cm5_id', 500000, '옮겨 온 과거 지출', '2025-12-01', 'completed', '2025-12-01',
+        (select id from public.profiles where name = '회계'));
+set role authenticated;
+select tst.as_user('회계');
+select tst.eq((select count(*) from public.transactions where description = '옮겨 온 과거 지출')::int, 1, '관리 작업은 잔고 확인 예외');
+
 reset role;
 set role anon;
 select tst.eq(public.resolve_login_email(' 염선영 '), 'u2@login.local', '이름으로 로그인 이메일 찾기 (anon)');

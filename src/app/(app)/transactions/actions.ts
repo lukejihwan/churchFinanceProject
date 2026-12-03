@@ -97,14 +97,15 @@ export async function updateTransaction(
 }
 
 // 실제로 지우지 않고 삭제 표시만 한다(변경 이력에 남음).
-export async function deleteTransaction(id: string, month: string) {
+// 실패하면 이유를 돌려준다(예: 입금 기록을 지우면 통장 잔액이 마이너스가 되는 경우).
+export async function deleteTransaction(id: string, month: string): Promise<string | undefined> {
   await requireTreasurer();
   const supabase = await createClient();
   const { error } = await supabase
     .from("transactions")
     .update({ deleted_at: new Date().toISOString() })
     .eq("id", id);
-  if (error) throw new Error(`삭제하지 못했습니다: ${error.message}`);
+  if (error) return `삭제하지 못했습니다: ${error.message}`;
   revalidatePath("/");
   redirect(`/?m=${month}`);
 }
