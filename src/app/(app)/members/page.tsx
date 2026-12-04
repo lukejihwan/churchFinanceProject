@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getLedgerContext, ROLE_LABELS, type Role } from "@/lib/ledger";
 import { ConfirmSubmit } from "@/components/confirm-submit";
@@ -26,6 +27,12 @@ export default async function MembersPage({
     .eq("ledger_id", ctx.ledgerId)
     .order("joined_at");
   if (loadError) throw loadError;
+  const { data: claimantRows } = await supabase
+    .from("category_claimants")
+    .select("user_id")
+    .eq("ledger_id", ctx.ledgerId);
+  const claimCount = new Map<string, number>();
+  for (const c of claimantRows ?? []) claimCount.set(c.user_id, (claimCount.get(c.user_id) ?? 0) + 1);
 
   const members = ((data ?? []) as unknown as MemberRow[]).sort((a, b) =>
     a.role === b.role ? (a.profiles?.name ?? "").localeCompare(b.profiles?.name ?? "", "ko") : a.role === "treasurer" ? -1 : 1,
@@ -77,6 +84,20 @@ export default async function MembersPage({
                   {ROLE_LABELS[m.role as Role]}
                 </span>
               </div>
+              {m.role === "member" && (
+                <Link href={`/members/${m.id}`} className="flex items-center justify-between rounded-[10px] bg-bg px-3 py-2 text-sm">
+                  <span>
+                    청구 항목{" "}
+                    <b className={claimCount.get(m.user_id) ? "text-accent" : "text-danger"}>
+                      {claimCount.get(m.user_id) ?? 0}개
+                    </b>
+                    {!claimCount.get(m.user_id) && <span className="text-muted"> · 지정해야 청구할 수 있어요</span>}
+                  </span>
+                  <span aria-hidden="true" className="text-muted">
+                    ›
+                  </span>
+                </Link>
+              )}
               <div className="flex flex-wrap gap-4 text-sm">
                 {!(lastTreasurer && !ctx.isSuperAdmin) && (
                   <form action={changeRole}>
