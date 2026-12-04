@@ -2,7 +2,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getLedgerContext, ROLE_LABELS, type Role } from "@/lib/ledger";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { AddMemberForm } from "./add-member-form";
-import { changeRole, removeMember } from "./actions";
+import { RESET_PASSWORD } from "@/lib/names";
+import { changeRole, removeMember, renameMember, resetMemberPassword } from "./actions";
 
 type MemberRow = {
   id: string;
@@ -96,10 +97,39 @@ export default async function MembersPage({
                     />
                   </form>
                 )}
+                {!isMe && (
+                  <form action={resetMemberPassword}>
+                    <input type="hidden" name="member_id" value={m.id} />
+                    <ConfirmSubmit
+                      label="비밀번호 초기화"
+                      confirm={`${m.profiles?.name ?? "이 사람"}의 비밀번호를 ${RESET_PASSWORD}(으)로 초기화할까요?`}
+                    />
+                  </form>
+                )}
                 {lastTreasurer && !ctx.isSuperAdmin && (
                   <span className="text-xs text-muted">마지막 회계담당이라 바꾸거나 제외할 수 없습니다</span>
                 )}
               </div>
+              {!isMe && (
+                <details className="text-sm">
+                  <summary className="cursor-pointer text-muted">이름 변경</summary>
+                  <form action={renameMember} className="mt-2 flex gap-2">
+                    <input type="hidden" name="member_id" value={m.id} />
+                    <input
+                      id={`rename-member-${m.id}`}
+                      name="name"
+                      aria-label="새 이름"
+                      className="field"
+                      defaultValue={m.profiles?.name ?? ""}
+                      autoComplete="off"
+                      required
+                    />
+                    <button type="submit" className="shrink-0 rounded-[10px] border border-line bg-surface px-3">
+                      변경
+                    </button>
+                  </form>
+                </details>
+              )}
             </li>
           );
         })}
