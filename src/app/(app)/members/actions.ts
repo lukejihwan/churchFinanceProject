@@ -118,30 +118,18 @@ async function findMemberUser(memberId: string, ledgerId: string): Promise<strin
   return data?.user_id ?? null;
 }
 
-// 비밀번호를 1111로 초기화한다.
-// 회계담당이 권한 밖의 계정을 넘겨받지 못하도록:
-// - 전체 관리자의 비밀번호는 전체 관리자만 초기화할 수 있다.
-// - 회계담당은 "자기가 회계담당인 부서에만" 속한 사람만 초기화할 수 있다.
+// 비밀번호를 1111로 초기화한다. 전체 관리자만 할 수 있다.
+// 회계담당은 계정을 만들 때만 초기 비밀번호를 정한다. 이후에 초기화할 수 있으면
+// 회계담당이 다른 사람 계정으로 로그인해 그 사람 이름으로 청구할 수 있기 때문이다.
+// (다른 사람 대신 청구가 필요하면 회계담당 자기 계정으로 "돈 받을 사람"을 지정해 입력한다.)
 export async function resetMemberPassword(formData: FormData) {
   const ctx = await requireTreasurer();
+  if (!ctx.isSuperAdmin) done({ error: "비밀번호 초기화는 전체 관리자만 할 수 있습니다." });
   const targetId = await findMemberUser(String(formData.get("member_id")), ctx.ledgerId);
   if (!targetId) done({ error: "구성원을 찾을 수 없습니다." });
   if (targetId === ctx.userId) done({ error: "내 비밀번호는 이름을 눌러 '내 계정'에서 바꾸세요." });
 
   const admin = createAdminClient();
-  if (!ctx.isSuperAdmin) {
-    const [{ data: targetSuper }, { data: targetLedgers }, { data: myLedgers }] = await Promise.all([
-      admin.from("super_admins").select("user_id").eq("user_id", targetId).maybeSingle(),
-      admin.from("ledger_members").select("ledger_id").eq("user_id", targetId),
-      admin.from("ledger_members").select("ledger_id").eq("user_id", ctx.userId).eq("role", "treasurer"),
-    ]);
-    if (targetSuper) done({ error: "전체 관리자의 비밀번호는 전체 관리자만 초기화할 수 있습니다." });
-    const mine = new Set((myLedgers ?? []).map((m) => m.ledger_id));
-    if ((targetLedgers ?? []).some((m) => !mine.has(m.ledger_id))) {
-      done({ error: "다른 부서에도 소속된 사람이라 초기화할 수 없습니다. 전체 관리자에게 요청하세요." });
-    }
-  }
-
   const { error } = await admin.auth.admin.updateUserById(targetId, {
     password: toAuthPassword(RESET_PASSWORD),
   });

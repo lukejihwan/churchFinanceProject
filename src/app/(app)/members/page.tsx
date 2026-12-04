@@ -39,6 +39,11 @@ export default async function MembersPage({
         <p className="text-sm text-muted">
           {ctx.ledgerName} 부서의 회계담당과 입력자입니다. 회계담당은 부서마다 한 명 이상 있어야 합니다.
         </p>
+        {!ctx.isSuperAdmin && (
+          <p className="text-sm text-muted">
+            비밀번호를 잊어버린 구성원은 전체 관리자에게 초기화를 요청하세요.
+          </p>
+        )}
       </div>
 
       {error && (
@@ -97,7 +102,7 @@ export default async function MembersPage({
                     />
                   </form>
                 )}
-                {!isMe && (
+                {!isMe && ctx.isSuperAdmin && (
                   <form action={resetMemberPassword}>
                     <input type="hidden" name="member_id" value={m.id} />
                     <ConfirmSubmit
