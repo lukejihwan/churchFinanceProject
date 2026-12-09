@@ -48,34 +48,24 @@ export const LEDGER_COOKIE = "ledger_id";
 // 선택한 부서는 쿠키에 저장하고, 없거나 볼 수 없는 부서면 첫 번째 부서를 쓴다.
 export const getLedgerContext = cache(async (): Promise<LedgerContext> => {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  // 로그인 확인은 토큰 서명 검증(getClaims)으로 한다. 요청마다 로그인 서버에 묻지 않는다.
+  const { data: auth } = await supabase.auth.getClaims();
+  const userId = auth?.claims?.sub;
+  if (!userId) redirect("/login");
 
-  const [{ data: profile }, { data: superRow }, { data: memberships }] = await Promise.all([
-    supabase.from("profiles").select("name").eq("id", user.id).single(),
-    supabase.from("super_admins").select("user_id").eq("user_id", user.id).maybeSingle(),
-    supabase
-      .from("ledger_members")
-      .select("role, ledger_id, joined_at, ledgers(name)")
-      .eq("user_id", user.id)
-      .order("joined_at"),
-  ]);
+  // 필요한 정보를 한 번에 동시에 가져온다(DB 왕복 1회).
+  // ledgers 는 DB 권한 규칙 덕분에 전체 관리자에게는 모든 부서, 그 외에는 소속 부서만 돌아온다.
+  const [{ data: profile }, { data: superRow }, { data: memberships }, { data: visible, error }] =
+    await Promise.all([
+      supabase.from("profiles").select("name").eq("id", userId).single(),
+      supabase.from("super_admins").select("user_id").eq("user_id", userId).maybeSingle(),
+      supabase.from("ledger_members").select("role, ledger_id").eq("user_id", userId),
+      supabase.from("ledgers").select("id, name").order("created_at"),
+    ]);
+  if (error) throw error;
   const isSuperAdmin = Boolean(superRow);
-
+  const ledgers: LedgerSummary[] = visible ?? [];
   const memberRoles = new Map<string, Role>();
-  let ledgers: LedgerSummary[];
-  if (isSuperAdmin) {
-    const { data: all, error } = await supabase.from("ledgers").select("id, name").order("created_at");
-    if (error) throw error;
-    ledgers = all ?? [];
-  } else {
-    ledgers = (memberships ?? []).map((m) => ({
-      id: m.ledger_id,
-      name: (m.ledgers as unknown as { name: string } | null)?.name ?? "",
-    }));
-  }
   for (const m of memberships ?? []) memberRoles.set(m.ledger_id, m.role as Role);
 
   // 볼 수 있는 부서가 없으면(부서에서 제외된 경우 등) 안내 화면으로 보낸다.
@@ -86,7 +76,7 @@ export const getLedgerContext = cache(async (): Promise<LedgerContext> => {
   const current = ledgers.find((l) => l.id === wanted) ?? ledgers[0];
 
   return {
-    userId: user.id,
+    userId,
     userName: profile?.name ?? "",
     ledgerId: current.id,
     ledgerName: current.name,

@@ -24,9 +24,11 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims: 로그인 토큰의 서명을 서버에서 직접 검증한다(공개키는 한 번 받아 캐시).
+  // getUser 처럼 요청마다 Supabase 로그인 서버에 묻지 않아서 빠르다.
+  // 토큰이 만료됐으면 이 과정에서 새 토큰으로 갱신되고 쿠키에 저장된다.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims?.sub ? { id: data.claims.sub } : null;
 
   const path = request.nextUrl.pathname;
   const isLoginPage = path.startsWith("/login");
