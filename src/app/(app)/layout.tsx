@@ -32,26 +32,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </form>
           </div>
         </div>
-        {isTreasurer(ctx.role) && <NavLinks />}
+        <NavLinks treasurer={isTreasurer(ctx.role)} />
       </header>
 
-      {isTreasurer(ctx.role) ? (
-        children
-      ) : (
-        <main className="grid gap-2 px-4 py-10">
-          <h1 className="text-lg font-bold">준비 중입니다</h1>
-          <p className="text-muted">
-            청구 기능은 다음 업데이트에서 열립니다. 그때부터 지정받은 항목에 지출을 청구할 수 있어요.
-          </p>
-          <p className="text-muted">
-            받은 비밀번호는{" "}
-            <Link href="/account" className="text-accent underline underline-offset-2">
-              내 계정
-            </Link>
-            에서 바꿀 수 있어요.
-          </p>
-        </main>
-      )}
+      {children}
     </div>
   );
 }

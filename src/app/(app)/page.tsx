@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { getKinds, getLedgerContext } from "@/lib/ledger";
+import { getKinds, requireTreasurerPage } from "@/lib/ledger";
 import {
   currentMonthKey,
   formatDayLabel,
@@ -32,7 +32,7 @@ export default async function LedgerPage({
   const month = m && /^\d{4}-\d{2}$/.test(m) ? m : currentMonthKey();
   const { start, end } = monthRange(month);
 
-  const ctx = await getLedgerContext();
+  const ctx = await requireTreasurerPage();
   const supabase = await createClient();
 
   const [entriesRes, latestRes, kinds] = await Promise.all([

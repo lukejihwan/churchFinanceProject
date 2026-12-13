@@ -3,13 +3,16 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const links = [
+const TREASURER_LINKS = [
   { href: "/", label: "장부" },
+  { href: "/claims", label: "청구" },
   { href: "/categories", label: "항목" },
   { href: "/members", label: "구성원" },
 ];
+const MEMBER_LINKS = [{ href: "/claims", label: "청구" }];
 
-export function NavLinks() {
+export function NavLinks({ treasurer }: { treasurer: boolean }) {
+  const links = treasurer ? TREASURER_LINKS : MEMBER_LINKS;
   const pathname = usePathname();
   return (
     <nav className="flex gap-1 px-2 text-sm" aria-label="메뉴">

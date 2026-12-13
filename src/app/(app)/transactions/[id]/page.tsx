@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getCategoryPaths, getKinds, getLedgerContext } from "@/lib/ledger";
+import { getCategoryPaths, getKinds, requireTreasurerPage } from "@/lib/ledger";
 import { TransactionForm } from "@/components/transaction-form";
 import { DeleteButton } from "@/components/delete-button";
 import { deleteTransaction, updateTransaction } from "../actions";
 
 export default async function EditTransactionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const ctx = await getLedgerContext();
+  const ctx = await requireTreasurerPage();
   const supabase = await createClient();
   const [{ data: tx }, kinds, categories] = await Promise.all([
     supabase

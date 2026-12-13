@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { getLedgerContext, ROLE_LABELS, type Role } from "@/lib/ledger";
+import { ROLE_LABELS, type Role, requireTreasurerPage } from "@/lib/ledger";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { AddMemberForm } from "./add-member-form";
 import { RESET_PASSWORD } from "@/lib/names";
@@ -19,7 +19,7 @@ export default async function MembersPage({
   searchParams: Promise<{ error?: string; ok?: string }>;
 }) {
   const { error, ok } = await searchParams;
-  const ctx = await getLedgerContext();
+  const ctx = await requireTreasurerPage();
   const supabase = await createClient();
   const { data, error: loadError } = await supabase
     .from("ledger_members")

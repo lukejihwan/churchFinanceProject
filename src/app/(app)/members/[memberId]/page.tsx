@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getCategoryPaths, getLedgerContext, ROLE_LABELS, type Role } from "@/lib/ledger";
+import { getCategoryPaths, ROLE_LABELS, type Role, requireTreasurerPage } from "@/lib/ledger";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { addClaimant, changeClaimantScope, removeClaimant } from "../claimant-actions";
 
@@ -21,7 +21,7 @@ export default async function MemberDetailPage({
 }) {
   const { memberId } = await params;
   const { error, ok } = await searchParams;
-  const ctx = await getLedgerContext();
+  const ctx = await requireTreasurerPage();
   const supabase = await createClient();
 
   const { data: member } = await supabase

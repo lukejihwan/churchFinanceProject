@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getCategoryPaths, getKinds, getLedgerContext } from "@/lib/ledger";
+import { getCategoryPaths, getKinds, requireTreasurerPage } from "@/lib/ledger";
 import { todayIso } from "@/lib/format";
 import { TransactionForm } from "@/components/transaction-form";
 import { createTransaction } from "../actions";
@@ -10,7 +10,7 @@ export default async function NewTransactionPage({
   searchParams: Promise<{ saved?: string }>;
 }) {
   const { saved } = await searchParams;
-  const ctx = await getLedgerContext();
+  const ctx = await requireTreasurerPage();
   const [kinds, categories] = await Promise.all([getKinds(), getCategoryPaths(ctx.ledgerId)]);
 
   return (

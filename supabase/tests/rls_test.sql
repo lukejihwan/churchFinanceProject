@@ -39,6 +39,9 @@ begin
   perform set_config('request.jwt.claim.sub',
     (select id::text from public.profiles where name = p_name), false);
 end $$;
+-- 권한과 상관없이 이름으로 사용자 ID 찾기 (테스트 준비용)
+create function tst.uid(p_name text) returns uuid
+language sql security definer as $$ select id from public.profiles where name = p_name $$;
 grant execute on all functions in schema tst to anon, authenticated;
 
 -- 결과를 세션 사이에 넘기기 위한 임시 저장소
@@ -421,6 +424,69 @@ values ((select v from tst.ids where k = 'ledger'), 'expense', 'out', :'cm5_id',
 set role authenticated;
 select tst.as_user('회계');
 select tst.eq((select count(*) from public.transactions where description = '옮겨 온 과거 지출')::int, 1, '관리 작업은 잔고 확인 예외');
+
+-- ---------------------------------------------------------------------
+-- 청구(2-4): 돈 받을 사람, 사용일, 영수증
+-- ---------------------------------------------------------------------
+set role authenticated;
+select tst.as_user('염선영');
+insert into public.transactions (ledger_id, kind, direction, category_id, amount, description, occurred_on, payee_id)
+values ((select v from tst.ids where k = 'ledger'), 'expense', 'out', :'cm4_id', 12000, '영수증 청구', current_date,
+        (select id from public.profiles where name = '회계'))
+returning id \gset rc_
+select tst.eq((select payee_id from public.transactions where id = :'rc_id'), auth.uid(),
+              '입력자 청구의 돈 받을 사람은 항상 본인');
+select tst.fails(format($q$insert into public.transactions (ledger_id, kind, direction, category_id, amount, description, occurred_on)
+                 values (%L, 'expense', 'out', %L, 1000, '미래', current_date + 3)$q$,
+                 (select v from tst.ids where k = 'ledger'), :'cm4_id'),
+                 '오늘 이후로', '사용일은 미래로 정할 수 없음');
+
+-- 영수증: 승인 전 본인 청구에 추가, 증빙번호 자동
+insert into public.receipts (transaction_id, storage_path, file_name, content_type, size_bytes)
+values (:'rc_id', (select v from tst.ids where k = 'ledger') || '/' || :'rc_id' || '/a.jpg', 'a.jpg', 'image/jpeg', 1000);
+insert into public.receipts (transaction_id, storage_path, file_name, content_type, size_bytes)
+values (:'rc_id', (select v from tst.ids where k = 'ledger') || '/' || :'rc_id' || '/b.jpg', 'b.jpg', 'image/jpeg', 1000);
+select tst.eq((select array_agg(receipt_no order by receipt_no) from public.receipts where transaction_id = :'rc_id'),
+              array[1, 2], '증빙번호 자동 부여 (1, 2)');
+select tst.eq((select uploaded_by from public.receipts where file_name = 'a.jpg'), auth.uid(), '올린 사람 자동 기록');
+select tst.fails(format($q$insert into public.receipts (transaction_id, storage_path) values (%L, 'wrong/path/x.jpg')$q$, :'rc_id'),
+                 '경로가 거래와 맞지', '다른 거래 폴더 경로는 불가');
+delete from public.receipts where file_name = 'b.jpg';
+select tst.eq((select count(*) from public.receipts where transaction_id = :'rc_id')::int, 1, '승인 전에는 본인이 영수증 삭제 가능');
+
+-- 다른 입력자는 남의 청구 영수증을 못 본다
+select tst.as_user('외부인');
+select tst.eq((select count(*) from public.receipts)::int, 0, '다른 입력자는 영수증 조회 불가');
+select tst.fails(format($q$insert into public.receipts (transaction_id, storage_path) values (%L, %L)$q$,
+                 :'rc_id', (select v from tst.ids where k = 'ledger') || '/' || :'rc_id' || '/c.jpg'),
+                 'row-level security', '남의 청구에 영수증 추가 불가');
+
+-- 회계담당: 영수증 조회, 대리 청구, 승인 후 보충
+select tst.as_user('회계');
+select tst.eq((select count(*) from public.receipts where transaction_id = :'rc_id')::int, 1, '회계담당은 영수증 조회');
+insert into public.transactions (ledger_id, kind, direction, category_id, amount, description, occurred_on, status, payee_id)
+values ((select v from tst.ids where k = 'ledger'), 'expense', 'out', :'cm4_id', 5000, '대리 청구', current_date, 'pending',
+        (select id from public.profiles where name = '염선영'))
+returning id \gset proxy_
+select tst.eq((select created_by from public.transactions where id = :'proxy_id'), auth.uid(), '대리 청구: 입력한 사람은 회계담당');
+select tst.fails(format($q$insert into public.transactions (ledger_id, kind, direction, category_id, amount, description, occurred_on, payee_id)
+                 values (%L, 'expense', 'out', %L, 1000, '외부인에게', current_date, %L)$q$,
+                 (select v from tst.ids where k = 'ledger'), :'cm4_id', tst.uid('찬양회계')),
+                 '이 부서 구성원', '돈 받을 사람은 같은 부서 구성원만');
+update public.transactions set status = 'approved' where id = :'rc_id';
+insert into public.receipts (transaction_id, storage_path, file_name)
+values (:'rc_id', (select v from tst.ids where k = 'ledger') || '/' || :'rc_id' || '/late.jpg', 'late.jpg');
+select tst.eq((select count(*) from public.receipts where transaction_id = :'rc_id')::int, 2, '승인 후에도 회계담당은 영수증 보충 가능');
+delete from public.receipts where transaction_id = :'rc_id';
+select tst.eq((select count(*) from public.receipts where transaction_id = :'rc_id')::int, 2, '승인 후에는 회계담당도 영수증 삭제 불가');
+
+select tst.as_user('염선영');
+select tst.eq((select count(*) from public.transactions where id = :'proxy_id')::int, 1, '돈 받을 사람은 대리 청구를 볼 수 있음');
+select tst.fails(format($q$insert into public.receipts (transaction_id, storage_path) values (%L, %L)$q$,
+                 :'rc_id', (select v from tst.ids where k = 'ledger') || '/' || :'rc_id' || '/d.jpg'),
+                 'row-level security', '승인 후 청구자는 영수증 추가 불가');
+delete from public.receipts where transaction_id = :'rc_id';
+select tst.eq((select count(*) from public.receipts where transaction_id = :'rc_id')::int, 2, '승인 후 청구자는 영수증 삭제 불가');
 
 reset role;
 set role anon;

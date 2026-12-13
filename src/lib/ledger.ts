@@ -120,3 +120,30 @@ function compareSortPath(a: string[], b: string[]): number {
   }
   return a.length - b.length;
 }
+
+// 회계담당(또는 전체 관리자)만 들어올 수 있는 화면. 입력자는 청구 화면으로 보낸다.
+export async function requireTreasurerPage(): Promise<LedgerContext> {
+  const ctx = await getLedgerContext();
+  if (!isTreasurer(ctx.role)) redirect("/claims");
+  return ctx;
+}
+
+// 이 사람이 청구할 수 있는 항목: 회계담당은 모든 사용 중인 항목,
+// 입력자는 지정받은 항목과 그 하위 항목.
+export async function getClaimableCategories(ctx: LedgerContext): Promise<CategoryPath[]> {
+  const categories = (await getCategoryPaths(ctx.ledgerId)).filter((c) => c.is_active);
+  if (isTreasurer(ctx.role)) return categories;
+
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("category_claimants")
+    .select("category_id")
+    .eq("ledger_id", ctx.ledgerId)
+    .eq("user_id", ctx.userId);
+  const allowed = new Set((data ?? []).map((r) => r.category_id));
+  // 부모가 허용되면 자식도 허용 (목록이 트리 순서라 한 번 훑으면 된다)
+  for (const c of categories) {
+    if (c.parent_id && allowed.has(c.parent_id)) allowed.add(c.id);
+  }
+  return categories.filter((c) => allowed.has(c.id));
+}

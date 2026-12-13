@@ -1,4 +1,4 @@
-import { getCategoryPaths, getLedgerContext } from "@/lib/ledger";
+import { getCategoryPaths, requireTreasurerPage } from "@/lib/ledger";
 import { addCategory, deleteCategory, renameCategory, setCategoryActive } from "./actions";
 
 export default async function CategoriesPage({
@@ -7,7 +7,7 @@ export default async function CategoriesPage({
   searchParams: Promise<{ error?: string; ok?: string }>;
 }) {
   const { error, ok } = await searchParams;
-  const ctx = await getLedgerContext();
+  const ctx = await requireTreasurerPage();
   const categories = await getCategoryPaths(ctx.ledgerId);
   const hasChildren = new Set(categories.map((c) => c.parent_id).filter(Boolean));
 
