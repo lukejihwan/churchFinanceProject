@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
+import { categoryLabel } from "@/lib/format";
 import { useRouter } from "next/navigation";
 import { uploadReceipts } from "@/lib/receipts-upload";
 import { ReceiptPicker } from "@/components/receipt-picker";
@@ -141,8 +142,7 @@ export function TransactionForm({
             </option>
             {options.map((c) => (
               <option key={c.id} value={c.id}>
-                {"  ".repeat(c.depth - 1)}
-                {c.name}
+                {categoryLabel(c.path)}
                 {c.is_active ? "" : " (숨김)"}
               </option>
             ))}

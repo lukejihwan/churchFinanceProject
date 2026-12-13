@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getLedgerContext } from "@/lib/ledger";
-import { formatDayLabel, formatWon } from "@/lib/format";
+import { formatDayLabel, formatWon, categoryLabel } from "@/lib/format";
 import { CLAIM_STATUS, type ClaimStatus } from "@/lib/claims";
 
 type Budget = {
@@ -44,7 +44,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
   ]);
   const budgets = (budgetData ?? []) as Budget[];
   const claims = (claimData ?? []) as ClaimRow[];
-  const pathOf = new Map((paths ?? []).map((p) => [p.id as string, (p.path as string).split("/").slice(1).join(" › ")]));
+  const pathOf = new Map((paths ?? []).map((p) => [p.id as string, categoryLabel(p.path as string)]));
 
   return (
     <main className="grid gap-5 px-4 pt-4">
@@ -61,7 +61,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
             {budgets.map((b) => (
               <li key={b.category_id} className="grid gap-1 rounded-xl bg-surface px-3 py-3">
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="min-w-0 truncate font-medium">{b.path.split("/").slice(1).join(" › ")}</span>
+                  <span className="min-w-0 truncate font-medium">{categoryLabel(b.path)}</span>
                   {b.remaining < 0 ? (
                     <span className="num shrink-0 font-semibold text-danger">선지급 {formatWon(-b.remaining)}</span>
                   ) : (

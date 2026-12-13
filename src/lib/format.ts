@@ -50,3 +50,10 @@ export function todayIso(): string {
 export function currentMonthKey(): string {
   return todayIso().slice(0, 7);
 }
+
+// 항목 경로를 화면용으로: "시심나/운영비/CM모임/4CM" → "운영비 › CM모임 › 4CM".
+// 맨 위 항목(부서 이름)은 모든 항목에 같으므로 생략하고, 맨 위 항목 자체는 이름 그대로 쓴다.
+export function categoryLabel(path: string): string {
+  const parts = path.split("/");
+  return parts.length > 1 ? parts.slice(1).join(" › ") : path;
+}

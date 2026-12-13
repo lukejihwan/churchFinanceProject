@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { categoryLabel } from "@/lib/format";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCategoryPaths, ROLE_LABELS, type Role, requireTreasurerPage } from "@/lib/ledger";
@@ -91,7 +92,7 @@ export default async function MemberDetailPage({
           <ul className="divide-y divide-line overflow-hidden rounded-xl bg-surface">
             {claimants.map((c) => (
               <li key={c.id} className="grid gap-2 px-3 py-3">
-                <span className="font-medium">{(pathOf.get(c.category_id) ?? "").split("/").join(" › ")}</span>
+                <span className="font-medium">{categoryLabel(pathOf.get(c.category_id) ?? "")}</span>
                 <form action={changeClaimantScope} className="flex flex-wrap gap-2">
                   <input type="hidden" name="member_id" value={member.id} />
                   <input type="hidden" name="claimant_id" value={c.id} />
@@ -143,8 +144,7 @@ export default async function MemberDetailPage({
                 </option>
                 {options.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {"  ".repeat(c.depth - 1)}
-                    {c.name}
+                    {categoryLabel(c.path)}
                   </option>
                 ))}
               </select>

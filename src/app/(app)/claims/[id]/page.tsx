@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getLedgerContext, isTreasurer } from "@/lib/ledger";
-import { formatDayLabel, formatWon } from "@/lib/format";
+import { formatDayLabel, formatWon, categoryLabel } from "@/lib/format";
 import { CLAIM_STATUS, type ClaimStatus } from "@/lib/claims";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { ReceiptAdder } from "@/components/receipt-adder";
@@ -77,7 +77,7 @@ export default async function ClaimDetailPage({
         <div className="flex items-start justify-between gap-3">
           <div className="grid min-w-0 gap-1">
             <span className="text-lg font-semibold">{tx.description}</span>
-            <span className="text-sm text-muted">{(cat?.path ?? "").split("/").slice(1).join(" › ")}</span>
+            <span className="text-sm text-muted">{categoryLabel(cat?.path ?? "")}</span>
           </div>
           <span className={`shrink-0 rounded-full px-2.5 py-1 text-sm ${CLAIM_STATUS[status].className}`}>
             {CLAIM_STATUS[status].label}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
+import { categoryLabel } from "@/lib/format";
 import { useRouter } from "next/navigation";
 import type { CategoryPath } from "@/lib/ledger";
 import { uploadReceipts } from "@/lib/receipts-upload";
@@ -71,7 +72,7 @@ export function ClaimForm({ categories, defaults, today, mode, action }: Props) 
           </option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.path.split("/").slice(1).join(" › ") || c.name}
+              {categoryLabel(c.path)}
             </option>
           ))}
         </select>
