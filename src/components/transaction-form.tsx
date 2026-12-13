@@ -1,7 +1,9 @@
 "use client";
 
-import { useKeepFormSubmit } from "@/lib/use-keep-form";
-import { useActionState, useState } from "react";
+import { useState, useTransition, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { uploadReceipts } from "@/lib/receipts-upload";
+import { ReceiptPicker } from "@/components/receipt-picker";
 import type { CategoryPath, TransactionKind } from "@/lib/ledger";
 import type { TxFormState } from "@/app/(app)/transactions/actions";
 
@@ -22,6 +24,8 @@ type Props = {
   action: (prev: TxFormState, formData: FormData) => Promise<TxFormState>;
   submitLabel: string;
   showSaveAndContinue?: boolean;
+  // 새 거래 입력에서 영수증을 함께 첨부 (선택)
+  withReceipts?: boolean;
 };
 
 export function TransactionForm({
@@ -31,9 +35,40 @@ export function TransactionForm({
   action,
   submitLabel,
   showSaveAndContinue,
+  withReceipts,
 }: Props) {
-  const [state, formAction, pending] = useActionState<TxFormState, FormData>(action, {});
-  const onSubmit = useKeepFormSubmit(formAction);
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [state, setState] = useState<TxFormState>({});
+  const [progress, setProgress] = useState<string>();
+  const [files, setFiles] = useState<File[]>([]);
+
+  // 오류가 나도 입력값이 지워지지 않도록 직접 제출한다
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const formData = new FormData(event.currentTarget, submitter);
+    startTransition(async () => {
+      const result = await action({}, formData);
+      setState(result);
+      if (!result.created) return;
+      const { id, ledgerId, next } = result.created;
+      let failed: string[] = [];
+      if (files.length > 0) {
+        failed = await uploadReceipts(ledgerId, id, files, (done, total) =>
+          setProgress(`영수증 올리는 중… (${Math.min(done + 1, total)}/${total})`),
+        );
+      }
+      if (failed.length) {
+        router.push(
+          `/transactions/${id}?error=${encodeURIComponent(`거래는 저장했지만 영수증을 올리지 못했습니다: ${failed.join(", ")}. 아래에서 다시 추가하세요.`)}`,
+        );
+        return;
+      }
+      router.push(next);
+      router.refresh();
+    });
+  };
   const [kindCode, setKindCode] = useState(defaults.kind);
   const [amountText, setAmountText] = useState(
     defaults.amount ? defaults.amount.toLocaleString("ko-KR") : "",
@@ -44,7 +79,7 @@ export function TransactionForm({
   const options = categories.filter((c) => c.is_active || c.id === defaults.category_id);
 
   return (
-    <form action={formAction} onSubmit={onSubmit} className="grid gap-4">
+    <form onSubmit={onSubmit} className="grid gap-4">
       <fieldset className="grid gap-1.5">
         <legend className="mb-1.5 text-sm text-muted">유형</legend>
         <div className="flex flex-wrap gap-2">
@@ -142,6 +177,13 @@ export function TransactionForm({
         <input id="memo" name="memo" className="field" defaultValue={defaults.memo ?? ""} placeholder="예: 영수증 1장 누락" />
       </label>
 
+      {withReceipts && (
+        <div className="grid gap-1.5">
+          <span className="text-sm text-muted">영수증 (선택)</span>
+          <ReceiptPicker files={files} onChange={setFiles} />
+        </div>
+      )}
+
       {state.error && (
         <p role="alert" className="text-sm text-danger">
           {state.error}
@@ -154,7 +196,7 @@ export function TransactionForm({
           disabled={pending}
           className="rounded-[10px] bg-accent px-4 py-3 font-semibold text-accent-fg disabled:opacity-60"
         >
-          {pending ? "저장 중…" : submitLabel}
+          {pending ? (progress ?? "저장 중…") : submitLabel}
         </button>
         {showSaveAndContinue && (
           <button

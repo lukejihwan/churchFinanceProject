@@ -41,6 +41,7 @@ export default async function NewTransactionPage({
         action={createTransaction}
         submitLabel="저장"
         showSaveAndContinue
+        withReceipts
       />
     </main>
   );

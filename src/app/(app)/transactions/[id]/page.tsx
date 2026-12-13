@@ -4,10 +4,19 @@ import { createClient } from "@/lib/supabase/server";
 import { getCategoryPaths, getKinds, requireTreasurerPage } from "@/lib/ledger";
 import { TransactionForm } from "@/components/transaction-form";
 import { DeleteButton } from "@/components/delete-button";
+import { ReceiptGallery } from "@/components/receipt-gallery";
+import { ReceiptAdder } from "@/components/receipt-adder";
 import { deleteTransaction, updateTransaction } from "../actions";
 
-export default async function EditTransactionPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EditTransactionPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
   const { id } = await params;
+  const { error } = await searchParams;
   const ctx = await requireTreasurerPage();
   const supabase = await createClient();
   const [{ data: tx }, kinds, categories] = await Promise.all([
@@ -47,6 +56,17 @@ export default async function EditTransactionPage({ params }: { params: Promise<
         action={updateTransaction.bind(null, tx.id)}
         submitLabel="수정 저장"
       />
+      {error && (
+        <p role="alert" className="rounded-[10px] border border-danger/40 px-3 py-2 text-sm text-danger">
+          {error}
+        </p>
+      )}
+      <section className="grid gap-2">
+        <h2 className="font-semibold">영수증</h2>
+        <ReceiptGallery transactionId={tx.id} />
+        <ReceiptAdder ledgerId={ctx.ledgerId} transactionId={tx.id} />
+        <p className="text-xs text-muted">장부에 반영된 거래의 영수증은 감사 기록으로 남아 지울 수 없습니다.</p>
+      </section>
       <DeleteButton action={deleteTransaction.bind(null, tx.id, month)} />
     </main>
   );

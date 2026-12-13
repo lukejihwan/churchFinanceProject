@@ -6,16 +6,10 @@ import { formatDayLabel, formatWon } from "@/lib/format";
 import { CLAIM_STATUS, type ClaimStatus } from "@/lib/claims";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { ReceiptAdder } from "@/components/receipt-adder";
+import { ReceiptGallery } from "@/components/receipt-gallery";
 import { cancelClaim, deleteReceipt } from "../actions";
 
-type Receipt = {
-  id: string;
-  receipt_no: number;
-  fiscal_year: number;
-  storage_path: string;
-  file_name: string | null;
-  content_type: string | null;
-};
+type Receipt = { id: string };
 
 export default async function ClaimDetailPage({
   params,
@@ -40,17 +34,13 @@ export default async function ClaimDetailPage({
       .maybeSingle(),
     supabase
       .from("receipts")
-      .select("id, receipt_no, fiscal_year, storage_path, file_name, content_type")
+      .select("id")
       .eq("transaction_id", id)
       .order("receipt_no"),
   ]);
   if (!tx || tx.deleted_at) notFound();
 
   const receipts = (receiptData ?? []) as Receipt[];
-  const { data: signed } = receipts.length
-    ? await supabase.storage.from("receipts").createSignedUrls(receipts.map((r) => r.storage_path), 60 * 60)
-    : { data: [] };
-  const urlOf = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]));
   const { data: cat } = tx.category_id
     ? await supabase.from("category_paths").select("path").eq("id", tx.category_id).maybeSingle()
     : { data: null };
@@ -132,36 +122,7 @@ export default async function ClaimDetailPage({
           <p className="rounded-[10px] border border-line px-3 py-2 text-sm">영수증 없음 · {tx.no_receipt_reason}</p>
         )}
         {receipts.length === 0 && !tx.no_receipt_reason && <p className="text-sm text-muted">첨부된 영수증이 없습니다.</p>}
-        {receipts.length > 0 && (
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {receipts.map((r) => {
-              const url = urlOf.get(r.storage_path);
-              const isImage = (r.content_type ?? "").startsWith("image/");
-              return (
-                <li key={r.id} className="grid gap-1 overflow-hidden rounded-xl bg-surface p-2">
-                  <a href={url} target="_blank" rel="noreferrer" className="block">
-                    {isImage && url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={url} alt={`증빙 ${r.receipt_no}`} className="aspect-[3/4] w-full rounded-lg bg-bg object-cover" />
-                    ) : (
-                      <span className="grid aspect-[3/4] place-content-center rounded-lg bg-bg text-sm text-muted">PDF 열기</span>
-                    )}
-                  </a>
-                  <span className="num text-xs text-muted">
-                    증빙 {r.fiscal_year}-{r.receipt_no}
-                  </span>
-                  {editable && (mine || isTreasurer(ctx.role)) && (
-                    <form action={deleteReceipt}>
-                      <input type="hidden" name="transaction_id" value={tx.id} />
-                      <input type="hidden" name="receipt_id" value={r.id} />
-                      <ConfirmSubmit label="지우기" danger confirm="이 영수증을 지울까요?" />
-                    </form>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        <ReceiptGallery transactionId={tx.id} deleteAction={editable && (mine || isTreasurer(ctx.role)) ? deleteReceipt : undefined} />
         {canAddReceipt && <ReceiptAdder ledgerId={tx.ledger_id} transactionId={tx.id} />}
         {!editable && !isTreasurer(ctx.role) && (
           <p className="text-xs text-muted">승인된 청구의 영수증은 바꿀 수 없습니다. 빠진 영수증은 회계담당에게 전달하세요.</p>

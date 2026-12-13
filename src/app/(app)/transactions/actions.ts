@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getKinds, getLedgerContext, isTreasurer } from "@/lib/ledger";
 
-export type TxFormState = { error?: string };
+export type TxFormState = { error?: string; created?: { id: string; ledgerId: string; next: string } };
 
 type Parsed = {
   kind: string;
@@ -63,17 +63,28 @@ export async function createTransaction(_prev: TxFormState, formData: FormData):
   if (typeof parsed === "string") return { error: parsed };
 
   const supabase = await createClient();
-  const { error } = await supabase.from("transactions").insert({
-    ...parsed,
-    ledger_id: ctx.ledgerId,
-    status: "completed",
-    posted_on: parsed.occurred_on,
-  });
+  const { data, error } = await supabase
+    .from("transactions")
+    .insert({
+      ...parsed,
+      ledger_id: ctx.ledgerId,
+      status: "completed",
+      posted_on: parsed.occurred_on,
+    })
+    .select("id")
+    .single();
   if (error) return { error: `저장하지 못했습니다: ${error.message}` };
 
   revalidatePath("/");
+  // 영수증은 브라우저가 저장소로 직접 올린 뒤 next 로 이동한다
   const again = formData.get("again") === "1";
-  redirect(again ? "/transactions/new?saved=1" : `/?m=${parsed.occurred_on.slice(0, 7)}`);
+  return {
+    created: {
+      id: data.id,
+      ledgerId: ctx.ledgerId,
+      next: again ? "/transactions/new?saved=1" : `/?m=${parsed.occurred_on.slice(0, 7)}`,
+    },
+  };
 }
 
 export async function updateTransaction(
