@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getClaimableCategories, getLedgerContext } from "@/lib/ledger";
 import { todayIso } from "@/lib/format";
 import { ClaimForm } from "@/components/claim-form";
+import { ReceiptGallery } from "@/components/receipt-gallery";
 import { updateClaim } from "../../actions";
 
 export default async function EditClaimPage({ params }: { params: Promise<{ id: string }> }) {
@@ -30,6 +31,12 @@ export default async function EditClaimPage({ params }: { params: Promise<{ id: 
           닫기
         </Link>
       </div>
+      {(count ?? 0) > 0 && (
+        <section className="grid gap-2">
+          <h2 className="text-sm text-muted">첨부된 영수증 ({count}장)</h2>
+          <ReceiptGallery transactionId={tx.id} />
+        </section>
+      )}
       <ClaimForm
         categories={categories}
         today={todayIso()}
