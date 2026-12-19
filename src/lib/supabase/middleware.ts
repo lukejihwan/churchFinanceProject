@@ -33,7 +33,8 @@ export async function updateSession(request: NextRequest) {
   const path = request.nextUrl.pathname;
   const isLoginPage = path.startsWith("/login");
   const isPublic = isLoginPage || path.startsWith("/setup");
-  if (!user && !isPublic) {
+  // API 요청은 로그인 화면(HTML)으로 보내지 않고 각 API 가 401 JSON 으로 답하게 둔다.
+  if (!user && !isPublic && !path.startsWith("/api/")) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";

@@ -1,6 +1,15 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getKinds, requireTreasurerPage } from "@/lib/ledger";
+import { LedgerExportButton } from "@/components/ledger-export-button";
+import {
+  currentFiscalYear,
+  fiscalYearFirstMonth,
+  fiscalYearOfMonth,
+  fiscalYearRange,
+  formatFiscalYearPeriod,
+  normalizeStartMonth,
+} from "@/lib/fiscal-year";
 import {
   currentMonthKey,
   formatDayLabel,
@@ -37,18 +46,31 @@ export default async function LedgerPage({
   const { m, view, year: yearParam } = await searchParams;
   const yearly = view === "year";
   const month = m && /^\d{4}-\d{2}$/.test(m) ? m : currentMonthKey();
+
+  const ctx = await requireTreasurerPage();
+  const supabase = await createClient();
+
+  // 회계연도 시작 월은 장부 설정(ledgers.fiscal_year_start_month)에서 읽는다.
+  const { data: ledgerRow, error: ledgerError } = await supabase
+    .from("ledgers")
+    .select("fiscal_year_start_month")
+    .eq("id", ctx.ledgerId)
+    .maybeSingle();
+  if (ledgerError) throw ledgerError;
+  const startMonth = normalizeStartMonth(ledgerRow?.fiscal_year_start_month);
+
+  // 연도별 보기의 "연도"는 회계연도다(예: 시작 월 12 → 2026 회계연도 = 2025-12 ~ 2026-11).
   const year =
     yearParam && /^\d{4}$/.test(yearParam)
       ? yearParam
       : yearly
-        ? currentMonthKey().slice(0, 4)
-        : month.slice(0, 4);
+        ? String(currentFiscalYear(startMonth))
+        : String(fiscalYearOfMonth(month, startMonth));
+  const fiscalYear = Number(year);
+  const fiscalRange = fiscalYearRange(fiscalYear, startMonth);
 
-  const start = yearly ? `${year}-01-01` : monthRange(month).start;
-  const end = yearly ? `${year}-12-31` : monthRange(month).end;
-
-  const ctx = await requireTreasurerPage();
-  const supabase = await createClient();
+  const start = yearly ? fiscalRange.start : monthRange(month).start;
+  const end = yearly ? fiscalRange.end : monthRange(month).end;
 
   const entriesQuery = async (): Promise<Entry[]> => {
     // 오래된 거래가 위로, 최신 거래가 아래로 오도록 오름차순으로 읽는다.
@@ -135,14 +157,22 @@ export default async function LedgerPage({
 
   const prevHref = yearly ? `/?view=year&year=${Number(year) - 1}` : `/?m=${shiftMonth(month, -1)}`;
   const nextHref = yearly ? `/?view=year&year=${Number(year) + 1}` : `/?m=${shiftMonth(month, 1)}`;
-  // 연도별 → 월별: 올해면 이번 달, 다른 해면 그 해 1월. 월별 화면에서 보던 연도는 그대로 이어간다.
+  // 연도별 → 월별: 이번 달이 그 회계연도 안이면 이번 달, 아니면 그 회계연도의 첫 달.
+  // 월별 화면에서 보던 달은 그대로 이어간다.
   const monthlyHref = yearly
-    ? `/?m=${year === currentMonthKey().slice(0, 4) ? currentMonthKey() : `${year}-01`}`
+    ? `/?m=${
+        fiscalYearOfMonth(currentMonthKey(), startMonth) === fiscalYear
+          ? currentMonthKey()
+          : fiscalYearFirstMonth(fiscalYear, startMonth)
+      }`
     : `/?m=${month}`;
-  const yearlyHref = `/?view=year&year=${yearly ? year : month.slice(0, 4)}`;
+  // 월별 → 연도별: 보고 있는 달이 속한 회계연도 (예: 2025-12 → 2026 회계연도)
+  const yearlyHref = `/?view=year&year=${yearly ? year : fiscalYearOfMonth(month, startMonth)}`;
+  // 엑셀은 보고 있는 기간이 속한 회계연도 전체를 내보낸다.
+  const exportYear = yearly ? fiscalYear : fiscalYearOfMonth(month, startMonth);
 
-  const carryLabel = yearly ? `${Number(year) - 1}년에서 이월` : "지난달에서 이월";
-  const endLabel = yearly ? `${year}년 말 잔액` : "월말 잔액";
+  const carryLabel = yearly ? `${fiscalYear - 1} 회계연도에서 이월` : "지난달에서 이월";
+  const endLabel = yearly ? `${year} 회계연도 말 잔액` : "월말 잔액";
 
   return (
     <main className="grid gap-5 px-4 pt-4">
@@ -152,7 +182,8 @@ export default async function LedgerPage({
       </section>
 
       <section className="grid gap-3">
-        <div className="flex justify-center">
+        <div className="flex items-start justify-between gap-2">
+          <div className="hidden sm:block sm:w-40" aria-hidden="true" />
           <div className="inline-flex rounded-full border border-line bg-surface p-0.5 text-sm" role="tablist" aria-label="장부 보기 방식">
             <Link
               href={monthlyHref}
@@ -171,13 +202,25 @@ export default async function LedgerPage({
               연도별
             </Link>
           </div>
+          <div className="flex justify-end sm:w-40">
+            <LedgerExportButton year={exportYear} />
+          </div>
         </div>
 
         <div className="flex items-center justify-between">
           <Link href={prevHref} className="rounded-lg px-3 py-2 text-muted" aria-label={yearly ? "이전 해" : "이전 달"}>
             ‹
           </Link>
-          <h1 className="text-base font-semibold">{yearly ? `${year}년` : formatMonthLabel(month)}</h1>
+          {yearly ? (
+            <div className="grid justify-items-center">
+              <h1 className="text-base font-semibold">{year} 회계연도</h1>
+              {startMonth !== 1 && (
+                <span className="num text-xs text-muted">{formatFiscalYearPeriod(fiscalYear, startMonth)}</span>
+              )}
+            </div>
+          ) : (
+            <h1 className="text-base font-semibold">{formatMonthLabel(month)}</h1>
+          )}
           <Link href={nextHref} className="rounded-lg px-3 py-2 text-muted" aria-label={yearly ? "다음 해" : "다음 달"}>
             ›
           </Link>
@@ -204,7 +247,7 @@ export default async function LedgerPage({
 
       {entries.length === 0 ? (
         <p className="py-10 text-center text-muted">
-          {yearly ? "이 해에는 기록된 거래가 없습니다." : "이 달에는 기록된 거래가 없습니다."}
+          {yearly ? "이 회계연도에는 기록된 거래가 없습니다." : "이 달에는 기록된 거래가 없습니다."}
         </p>
       ) : (
         <div className="grid gap-5">
