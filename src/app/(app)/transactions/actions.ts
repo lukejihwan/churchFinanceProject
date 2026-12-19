@@ -120,3 +120,22 @@ export async function deleteTransaction(id: string, month: string): Promise<stri
   revalidatePath("/");
   redirect(`/?m=${month}`);
 }
+
+// 장부 거래 상세에서도 영수증을 삭제할 수 있다(완료 후에도 삭제 허용).
+export async function deleteTransactionReceipt(formData: FormData) {
+  await requireTreasurer();
+  const id = String(formData.get("transaction_id") ?? "");
+  const receiptId = String(formData.get("receipt_id") ?? "");
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("receipts")
+    .delete()
+    .eq("id", receiptId)
+    .select("storage_path");
+  if (error) redirect(`/transactions/${id}?error=${encodeURIComponent(error.message)}`);
+  if (!data?.length) redirect(`/transactions/${id}?error=${encodeURIComponent("영수증을 지울 수 없습니다.")}`);
+  await supabase.storage.from("receipts").remove(data.map((r) => r.storage_path));
+  revalidatePath(`/transactions/${id}`);
+  revalidatePath(`/claims/${id}`);
+  redirect(`/transactions/${id}`);
+}

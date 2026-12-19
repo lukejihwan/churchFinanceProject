@@ -6,7 +6,7 @@ import { TransactionForm } from "@/components/transaction-form";
 import { DeleteButton } from "@/components/delete-button";
 import { ReceiptGallery } from "@/components/receipt-gallery";
 import { ReceiptAdder } from "@/components/receipt-adder";
-import { deleteTransaction, updateTransaction } from "../actions";
+import { deleteTransaction, deleteTransactionReceipt, updateTransaction } from "../actions";
 
 export default async function EditTransactionPage({
   params,
@@ -63,9 +63,9 @@ export default async function EditTransactionPage({
       )}
       <section className="grid gap-2">
         <h2 className="font-semibold">영수증</h2>
-        <ReceiptGallery transactionId={tx.id} />
+        <ReceiptGallery transactionId={tx.id} deleteAction={deleteTransactionReceipt} />
         <ReceiptAdder ledgerId={ctx.ledgerId} transactionId={tx.id} />
-        <p className="text-xs text-muted">장부에 반영된 거래의 영수증은 감사 기록으로 남아 지울 수 없습니다.</p>
+        <p className="text-xs text-muted">영수증은 필요 시 언제든 추가하거나 삭제할 수 있습니다.</p>
       </section>
       <DeleteButton action={deleteTransaction.bind(null, tx.id, month)} />
     </main>
