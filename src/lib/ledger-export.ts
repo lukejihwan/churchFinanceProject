@@ -84,7 +84,7 @@ function styleHeaderRow(row: ExcelJS.Row, count: number) {
   }
 }
 
-function buildSheet1(wb: ExcelJS.Workbook, input: LedgerWorkbookInput, totals: Totals, closing: number) {
+function buildSheet1(wb: ExcelJS.Workbook, input: LedgerWorkbookInput) {
   const { year, start } = input;
   const ws = wb.addWorksheet(`${year}년 거래 내역`);
   ws.columns = [
@@ -101,24 +101,10 @@ function buildSheet1(wb: ExcelJS.Workbook, input: LedgerWorkbookInput, totals: T
     { width: 12 }, // 증빙번호
   ];
 
-  const summary: [string, string | number][] = [
-    ["장부명", safeText(input.ledgerName)],
-    ["회계연도", `${year} 회계연도 (${start} ~ ${input.end})`],
-    ["전년 이월 잔액", input.openingBalance],
-    ["연간 총수입 (집계 대상)", totals.income],
-    ["연간 총지출 (집계 대상)", totals.expense],
-    ["연말 잔액", closing],
-  ];
-  for (const [label, value] of summary) {
-    const row = ws.addRow([label, value]);
-    row.getCell(1).font = { bold: true };
-    if (typeof value === "number") row.getCell(2).numFmt = NUMBER_FORMAT;
-  }
-  ws.addRow([]);
-
-  const headerRowNumber = ws.rowCount + 1;
+  // 머리글은 맨 위 1행에 두고, 그 아래 행들을 틀 고정한다.
+  // 요약 정보(장부명·회계연도·이월·합계·연말 잔액)는 시트 2 맨 위에 둔다.
   styleHeaderRow(ws.addRow([...SHEET1_COLUMNS]), SHEET1_COLUMNS.length);
-  ws.views = [{ state: "frozen", ySplit: headerRowNumber }];
+  ws.views = [{ state: "frozen", ySplit: 1 }];
 
   const addDataRow = (values: (string | number | null)[]) => {
     const row = ws.addRow(values);
@@ -184,10 +170,31 @@ function groupBy(entries: ExportEntry[], keyOf: (e: ExportEntry) => string): Gro
   return [...map.values()].sort((a, b) => a.label.localeCompare(b.label, "ko"));
 }
 
-function buildSheet2(wb: ExcelJS.Workbook, input: LedgerWorkbookInput) {
-  const { year } = input;
+function buildSheet2(
+  wb: ExcelJS.Workbook,
+  input: LedgerWorkbookInput,
+  totals: Totals,
+  closing: number,
+) {
   const ws = wb.addWorksheet("항목별 합계 요약");
-  ws.columns = [{ width: 36 }, { width: 16 }, { width: 16 }, { width: 18 }];
+  // A열은 요약 라벨("연간 총수입 (집계 대상)" 등)과 항목 경로가 잘리지 않게 넉넉히 잡는다.
+  ws.columns = [{ width: 36 }, { width: 18 }, { width: 18 }, { width: 18 }];
+
+  const { year, start } = input;
+  const summary: [string, string | number][] = [
+    ["장부명", safeText(input.ledgerName)],
+    ["회계연도", `${year} 회계연도 (${start} ~ ${input.end})`],
+    ["전년 이월 잔액", input.openingBalance],
+    ["연간 총수입 (집계 대상)", totals.income],
+    ["연간 총지출 (집계 대상)", totals.expense],
+    ["연말 잔액", closing],
+  ];
+  for (const [label, value] of summary) {
+    const row = ws.addRow([label, value]);
+    row.getCell(1).font = { bold: true };
+    if (typeof value === "number") row.getCell(2).numFmt = NUMBER_FORMAT;
+  }
+  ws.addRow([]);
 
   const title = ws.addRow([
     safeText(`${input.ledgerName} · ${year} 회계연도 (${input.start} ~ ${input.end}) 항목별 합계 요약`),
@@ -282,8 +289,8 @@ export async function buildLedgerWorkbook(input: LedgerWorkbookInput): Promise<B
   wb.creator = "교회 재정 관리";
   wb.created = new Date();
   const { income, expense, closing } = computeLedgerTotals(input);
-  buildSheet1(wb, input, { income, expense }, closing);
-  buildSheet2(wb, input);
+  buildSheet1(wb, input);
+  buildSheet2(wb, input, { income, expense }, closing);
   const out = await wb.xlsx.writeBuffer();
   return Buffer.from(out as ArrayBuffer);
 }
