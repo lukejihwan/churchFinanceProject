@@ -477,8 +477,8 @@ update public.transactions set status = 'approved' where id = :'rc_id';
 insert into public.receipts (transaction_id, storage_path, file_name)
 values (:'rc_id', (select v from tst.ids where k = 'ledger') || '/' || :'rc_id' || '/late.jpg', 'late.jpg');
 select tst.eq((select count(*) from public.receipts where transaction_id = :'rc_id')::int, 2, '승인 후에도 회계담당은 영수증 보충 가능');
-delete from public.receipts where transaction_id = :'rc_id';
-select tst.eq((select count(*) from public.receipts where transaction_id = :'rc_id')::int, 2, '승인 후에는 회계담당도 영수증 삭제 불가');
+delete from public.receipts where transaction_id = :'rc_id' and file_name = 'late.jpg';
+select tst.eq((select count(*) from public.receipts where transaction_id = :'rc_id')::int, 1, '승인 후에도 회계담당은 영수증 삭제 가능');
 
 select tst.as_user('염선영');
 select tst.eq((select count(*) from public.transactions where id = :'proxy_id')::int, 1, '돈 받을 사람은 대리 청구를 볼 수 있음');
@@ -486,7 +486,7 @@ select tst.fails(format($q$insert into public.receipts (transaction_id, storage_
                  :'rc_id', (select v from tst.ids where k = 'ledger') || '/' || :'rc_id' || '/d.jpg'),
                  'row-level security', '승인 후 청구자는 영수증 추가 불가');
 delete from public.receipts where transaction_id = :'rc_id';
-select tst.eq((select count(*) from public.receipts where transaction_id = :'rc_id')::int, 2, '승인 후 청구자는 영수증 삭제 불가');
+select tst.eq((select count(*) from public.receipts where transaction_id = :'rc_id')::int, 0, '승인 후에도 청구자는 본인 영수증 삭제 가능');
 
 reset role;
 set role anon;

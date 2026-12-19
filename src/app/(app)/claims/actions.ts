@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getClaimableCategories, getLedgerContext } from "@/lib/ledger";
+import { getClaimableCategories, getLedgerContext, isTreasurer } from "@/lib/ledger";
 import { todayIso } from "@/lib/format";
 
 export type ClaimFormState = { error?: string; created?: { id: string; ledgerId: string } };
@@ -89,6 +89,7 @@ export async function updateClaim(id: string, _prev: ClaimFormState, formData: F
   if (error) return { error: `저장하지 못했습니다: ${error.message}` };
   if (!data?.length) return { error: "이 청구를 고칠 수 없습니다." };
   revalidatePath("/claims");
+  revalidatePath(`/claims/${id}`);
   redirect(`/claims/${id}?ok=${encodeURIComponent("청구를 수정했습니다.")}`);
 }
 
@@ -96,7 +97,68 @@ function back(id: string, params: { error?: string; ok?: string }): never {
   redirect(`/claims/${id}?${new URLSearchParams(params as Record<string, string>).toString()}`);
 }
 
-// 승인 전 청구 취소: 삭제 표시만 하고 기록은 남긴다.
+// 회계담당: 1단계 이체 완료 처리 (처리 대기 → 완료).
+// 항목 예산이 초과돼도 통장 전체 잔액이 충분하면 허용되며, 잔액 부족은 DB 트리거가 한 번 더 막는다.
+export async function completeClaim(formData: FormData) {
+  const id = String(formData.get("id") ?? "");
+  const postedOn = String(formData.get("posted_on") ?? "").trim();
+  const ctx = await getLedgerContext();
+  if (!isTreasurer(ctx.role)) back(id, { error: "회계담당만 이체 완료 처리할 수 있습니다." });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(postedOn)) back(id, { error: "이체일(통장 반영일)을 입력하세요." });
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("transactions")
+    .update({
+      status: "completed",
+      posted_on: postedOn,
+      review_note: null,
+    })
+    .eq("id", id)
+    .eq("ledger_id", ctx.ledgerId)
+    .in("status", ["pending", "approved"])
+    .is("deleted_at", null)
+    .select("id");
+
+  if (error) back(id, { error: error.message });
+  if (!data?.length) back(id, { error: "이미 처리되었거나 찾을 수 없는 청구입니다." });
+
+  revalidatePath("/claims");
+  revalidatePath(`/claims/${id}`);
+  revalidatePath("/");
+  back(id, { ok: `이체 완료(${postedOn}) 처리했습니다. 장부와 통장 잔액에 반영되었습니다.` });
+}
+
+// 회계담당: 청구 반려 (처리 대기 → 반려). 반려 사유 필수.
+export async function rejectClaim(formData: FormData) {
+  const id = String(formData.get("id") ?? "");
+  const reviewNote = String(formData.get("review_note") ?? "").trim();
+  const ctx = await getLedgerContext();
+  if (!isTreasurer(ctx.role)) back(id, { error: "회계담당만 반려할 수 있습니다." });
+  if (!reviewNote) back(id, { error: "반려 사유를 입력해 주세요." });
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("transactions")
+    .update({
+      status: "rejected",
+      review_note: reviewNote,
+    })
+    .eq("id", id)
+    .eq("ledger_id", ctx.ledgerId)
+    .in("status", ["pending", "approved"])
+    .is("deleted_at", null)
+    .select("id");
+
+  if (error) back(id, { error: error.message });
+  if (!data?.length) back(id, { error: "이미 처리되었거나 찾을 수 없는 청구입니다." });
+
+  revalidatePath("/claims");
+  revalidatePath(`/claims/${id}`);
+  back(id, { ok: "청구를 반려했습니다. 청구자가 수정해 다시 저장하면 처리 대기로 돌아옵니다." });
+}
+
+// 처리 전 청구 취소: 삭제 표시만 하고 기록은 남긴다.
 export async function cancelClaim(formData: FormData) {
   const id = String(formData.get("id"));
   const supabase = await createClient();
@@ -107,12 +169,12 @@ export async function cancelClaim(formData: FormData) {
     .in("status", ["pending", "rejected"])
     .select("id");
   if (error) back(id, { error: error.message });
-  if (!data?.length) back(id, { error: "이미 승인된 청구는 취소할 수 없습니다." });
+  if (!data?.length) back(id, { error: "이미 완료된 청구는 취소할 수 없습니다." });
   revalidatePath("/claims");
   redirect(`/claims?ok=${encodeURIComponent("청구를 취소했습니다.")}`);
 }
 
-// 영수증 삭제 (승인 전에만. 권한은 DB·저장소 규칙이 다시 확인한다)
+// 영수증 삭제 (완료 후에도 청구자 본인 또는 회계담당이 삭제 가능. 권한은 DB·저장소 규칙이 확인)
 export async function deleteReceipt(formData: FormData) {
   const id = String(formData.get("transaction_id"));
   const receiptId = String(formData.get("receipt_id"));
@@ -123,8 +185,9 @@ export async function deleteReceipt(formData: FormData) {
     .eq("id", receiptId)
     .select("storage_path");
   if (error) back(id, { error: error.message });
-  if (!data?.length) back(id, { error: "승인된 청구의 영수증은 지울 수 없습니다." });
+  if (!data?.length) back(id, { error: "영수증을 지울 수 없습니다." });
   await supabase.storage.from("receipts").remove(data.map((r) => r.storage_path));
   revalidatePath(`/claims/${id}`);
+  revalidatePath(`/transactions/${id}`);
   back(id, { ok: "영수증을 지웠습니다." });
 }
