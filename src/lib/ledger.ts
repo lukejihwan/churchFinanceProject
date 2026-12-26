@@ -22,6 +22,8 @@ export type LedgerContext = {
   isSuperAdmin: boolean;
   // 이 사용자가 볼 수 있는 부서(장부) 목록. 전체 관리자는 모든 부서.
   ledgers: LedgerSummary[];
+  // 새 장부를 만들 수 있는가 (전체 관리자 또는 어느 부서에서든 회계담당)
+  canCreateLedger: boolean;
 };
 
 export type TransactionKind = {
@@ -67,6 +69,8 @@ export const getLedgerContext = cache(async (): Promise<LedgerContext> => {
   const ledgers: LedgerSummary[] = visible ?? [];
   const memberRoles = new Map<string, Role>();
   for (const m of memberships ?? []) memberRoles.set(m.ledger_id, m.role as Role);
+  // DB 함수 create_ledger 의 권한 검사와 같은 기준
+  const canCreateLedger = isSuperAdmin || (memberships ?? []).some((m) => m.role === "treasurer");
 
   // 볼 수 있는 부서가 없으면(부서에서 제외된 경우 등) 안내 화면으로 보낸다.
   if (ledgers.length === 0) redirect("/no-ledger");
@@ -83,6 +87,7 @@ export const getLedgerContext = cache(async (): Promise<LedgerContext> => {
     role: isSuperAdmin ? "super_admin" : (memberRoles.get(current.id) ?? "member"),
     isSuperAdmin,
     ledgers,
+    canCreateLedger,
   };
 });
 

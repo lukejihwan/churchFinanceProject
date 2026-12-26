@@ -11,8 +11,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="mx-auto min-h-dvh max-w-4xl pb-28">
       <header className="sticky top-0 z-10 border-b border-line bg-bg/95 backdrop-blur pt-[env(safe-area-inset-top)]">
         <div className="flex items-center justify-between gap-3 px-4 py-3">
-          {ctx.ledgers.length > 1 ? (
-            <LedgerSwitcher ledgers={ctx.ledgers} currentId={ctx.ledgerId} />
+          {ctx.ledgers.length > 1 || ctx.canCreateLedger ? (
+            <LedgerSwitcher ledgers={ctx.ledgers} currentId={ctx.ledgerId} canCreateLedger={ctx.canCreateLedger} />
           ) : (
             <Link href="/" className="text-lg font-bold">
               {ctx.ledgerName} 장부
