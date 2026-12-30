@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useEffect, useState, useTransition, type FormEvent } from "react";
 import { categoryLabel } from "@/lib/format";
 import { useRouter } from "next/navigation";
 import { uploadReceipts } from "@/lib/receipts-upload";
@@ -29,7 +29,23 @@ type Props = {
   withReceipts?: boolean;
 };
 
-export function TransactionForm({
+export function TransactionForm(props: Props) {
+  const [resetCount, setResetCount] = useState(0);
+
+  useEffect(() => {
+    if (resetCount > 0) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [resetCount]);
+
+  return (
+    <TransactionFormFields
+      key={resetCount}
+      {...props}
+      onSavedAndContinue={() => setResetCount((count) => count + 1)}
+    />
+  );
+}
+
+function TransactionFormFields({
   kinds,
   categories,
   defaults,
@@ -37,7 +53,8 @@ export function TransactionForm({
   submitLabel,
   showSaveAndContinue,
   withReceipts,
-}: Props) {
+  onSavedAndContinue,
+}: Props & { onSavedAndContinue: () => void }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [state, setState] = useState<TxFormState>({});
@@ -68,6 +85,7 @@ export function TransactionForm({
       }
       router.push(next);
       router.refresh();
+      if (next === "/transactions/new?saved=1") onSavedAndContinue();
     });
   };
   const [kindCode, setKindCode] = useState(defaults.kind);
