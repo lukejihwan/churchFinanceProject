@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { CLAIM_STATUS, isPendingClaimStatus, type ClaimStatus } from "@/lib/claims";
+import { CLAIM_STATUS, isPendingClaimStatus, receiptState, type ClaimStatus } from "@/lib/claims";
 import { formatDayLabel, formatWon } from "@/lib/format";
 
 export type TreasurerClaimItem = {
@@ -29,10 +29,13 @@ export function TreasurerClaimsView({
   claims,
   bankBalance,
   currentUserId,
+  fiscalYear,
 }: {
   claims: TreasurerClaimItem[];
   bankBalance: number;
   currentUserId: string;
+  // '항목 예산 초과' 표시를 판단한 회계연도
+  fiscalYear: number;
 }) {
   const [tab, setTab] = useState<FilterTab>("pending");
   const [onlyMine, setOnlyMine] = useState(false);
@@ -111,6 +114,9 @@ export function TreasurerClaimsView({
             반려 {allPendingStats.rejected}건 · 완료 {allPendingStats.completed}건
           </span>
         </div>
+        <p className="num text-xs text-muted sm:col-span-2">
+          &lsquo;항목 예산 초과&rsquo; 표시는 {fiscalYear} 회계연도 기준 남은 예산으로 판단합니다.
+        </p>
       </section>
 
       {/* 필터 탭 + 내 청구만 보기 */}
@@ -203,7 +209,14 @@ export function TreasurerClaimsView({
                         사용일 {formatDayLabel(c.occurredOn)}
                         {c.status === "completed" && c.postedOn ? ` · 이체일 ${formatDayLabel(c.postedOn)}` : ""}
                         {" · "}
-                        {c.noReceiptReason ? "영수증 없음" : `영수증 ${c.receiptCount}장`}
+                        {(() => {
+                          const rs = receiptState(c.receiptCount, c.noReceiptReason);
+                          return rs.kind === "missing_reason" ? (
+                            <span className="font-medium text-amber-800 dark:text-amber-300">{rs.label}</span>
+                          ) : (
+                            rs.label
+                          );
+                        })()}
                       </span>
                       <span className={`shrink-0 rounded-full px-2 py-0.5 ${CLAIM_STATUS[c.status].className}`}>
                         {CLAIM_STATUS[c.status].label}

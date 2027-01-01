@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getLedgerContext, isTreasurer } from "@/lib/ledger";
 import { formatDayLabel, formatDateTimeKst, formatWon, categoryLabel, todayIso } from "@/lib/format";
-import { CLAIM_STATUS, isPendingClaimStatus, type ClaimStatus } from "@/lib/claims";
+import { CLAIM_STATUS, isPendingClaimStatus, receiptState, type ClaimStatus } from "@/lib/claims";
 import { getLedgerBalanceSnapshot } from "@/lib/balances";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { ReceiptAdder } from "@/components/receipt-adder";
@@ -18,10 +18,10 @@ export default async function ClaimDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ ok?: string; error?: string }>;
+  searchParams: Promise<{ ok?: string; error?: string; notice?: string }>;
 }) {
   const { id } = await params;
-  const { ok, error } = await searchParams;
+  const { ok, error, notice } = await searchParams;
   const ctx = await getLedgerContext();
   const supabase = await createClient();
   const treasurer = isTreasurer(ctx.role);
@@ -54,6 +54,7 @@ export default async function ClaimDetailPage({
   ]);
 
   const receipts = (receiptData ?? []) as Receipt[];
+  const receipt = receiptState(receipts.length, tx.no_receipt_reason);
   const editable = status === "pending" || status === "rejected";
   const mine = tx.created_by === ctx.userId;
   const canEdit = editable && (mine || treasurer);
@@ -84,6 +85,11 @@ export default async function ClaimDetailPage({
       {error && (
         <p role="alert" className="rounded-[10px] border border-danger/40 bg-danger/5 px-3 py-2 text-sm text-danger">
           {error}
+        </p>
+      )}
+      {notice && !error && (
+        <p role="status" className="rounded-[10px] border border-amber-500/30 bg-amber-500/12 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
+          {notice}
         </p>
       )}
       {ok && !error && (
@@ -194,13 +200,15 @@ export default async function ClaimDetailPage({
                 <span className="text-xs text-muted">처리 후에도 삭제 가능</span>
               )}
             </div>
-            {tx.no_receipt_reason && (
+            {receipt.kind === "none" && (
               <p className="rounded-[10px] border border-line bg-surface px-3 py-2 text-sm">
                 영수증 없음 · {tx.no_receipt_reason}
               </p>
             )}
-            {receipts.length === 0 && !tx.no_receipt_reason && (
-              <p className="text-sm text-muted">첨부된 영수증이 없습니다.</p>
+            {receipt.kind === "missing_reason" && (
+              <p className="rounded-[10px] border border-amber-500/30 bg-amber-500/12 px-3 py-2 text-sm font-medium text-amber-900 dark:text-amber-200">
+                영수증 없음 · 사유 미입력
+              </p>
             )}
             <ReceiptGallery
               transactionId={tx.id}
@@ -236,6 +244,7 @@ export default async function ClaimDetailPage({
           <div className="md:sticky md:top-28">
             <ClaimProcessPanel
               claimId={tx.id}
+              fiscalYear={balanceSnapshot.fiscalYear}
               amount={Number(tx.amount)}
               categoryLabel={catLabel}
               categoryRemaining={catRemaining}

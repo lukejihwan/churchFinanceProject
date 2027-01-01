@@ -93,7 +93,7 @@ export async function updateClaim(id: string, _prev: ClaimFormState, formData: F
   redirect(`/claims/${id}?ok=${encodeURIComponent("청구를 수정했습니다.")}`);
 }
 
-function back(id: string, params: { error?: string; ok?: string }): never {
+function back(id: string, params: { error?: string; ok?: string; notice?: string }): never {
   redirect(`/claims/${id}?${new URLSearchParams(params as Record<string, string>).toString()}`);
 }
 
@@ -186,8 +186,18 @@ export async function deleteReceipt(formData: FormData) {
     .select("storage_path");
   if (error) back(id, { error: error.message });
   if (!data?.length) back(id, { error: "영수증을 지울 수 없습니다." });
-  await supabase.storage.from("receipts").remove(data.map((r) => r.storage_path));
+  const { error: storageError } = await supabase.storage
+    .from("receipts")
+    .remove(data.map((r) => r.storage_path));
   revalidatePath(`/claims/${id}`);
   revalidatePath(`/transactions/${id}`);
+  if (storageError) {
+    // 영수증 기록은 이미 지워졌으므로 삭제를 되돌리지 않고, 파일만 남았다는 사실을 알린다.
+    console.error("영수증 파일 삭제 실패", { transactionId: id, receiptId, message: storageError.message });
+    back(id, {
+      ok: "영수증을 지웠습니다.",
+      notice: "다만 저장된 영수증 파일은 지우지 못했습니다. 화면과 목록에서는 빠진 상태입니다.",
+    });
+  }
   back(id, { ok: "영수증을 지웠습니다." });
 }

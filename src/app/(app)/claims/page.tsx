@@ -2,8 +2,8 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getLedgerContext, isTreasurer } from "@/lib/ledger";
 import { formatDayLabel, formatWon, categoryLabel } from "@/lib/format";
-import { CLAIM_STATUS, isPendingClaimStatus, type ClaimStatus } from "@/lib/claims";
-import { getLedgerBalanceSnapshot } from "@/lib/balances";
+import { CLAIM_STATUS, isPendingClaimStatus, receiptState, type ClaimStatus } from "@/lib/claims";
+import { getCurrentFiscalYearInfo, getLedgerBalanceSnapshot } from "@/lib/balances";
 import { TreasurerClaimsView, type TreasurerClaimItem } from "@/components/treasurer-claims-view";
 
 type Budget = {
@@ -42,8 +42,12 @@ type TreasurerClaimRow = {
   payee: { name: string } | null;
 };
 
-export default async function ClaimsPage({ searchParams }: { searchParams: Promise<{ ok?: string }> }) {
-  const { ok } = await searchParams;
+export default async function ClaimsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ ok?: string; notice?: string }>;
+}) {
+  const { ok, notice } = await searchParams;
   const ctx = await getLedgerContext();
   const supabase = await createClient();
   const treasurer = isTreasurer(ctx.role);
@@ -101,11 +105,17 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
             {ok}
           </p>
         )}
+        {notice && (
+          <p role="status" className="rounded-[10px] border border-amber-500/30 bg-amber-500/12 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
+            {notice}
+          </p>
+        )}
 
         <TreasurerClaimsView
           claims={items}
           bankBalance={snapshot.bankBalance}
           currentUserId={ctx.userId}
+          fiscalYear={snapshot.fiscalYear}
         />
 
         <Link
@@ -119,7 +129,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
   }
 
   // 입력자(청구자) 화면
-  const [{ data: budgetData }, { data: claimData }, { data: paths }] = await Promise.all([
+  const [{ data: budgetData }, { data: claimData }, { data: paths }, fiscal] = await Promise.all([
     supabase.rpc("my_claim_categories", { p_ledger_id: ctx.ledgerId }),
     supabase
       .from("transactions")
@@ -131,6 +141,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
       .order("created_at", { ascending: false })
       .limit(100),
     supabase.from("category_paths").select("id, path").eq("ledger_id", ctx.ledgerId),
+    getCurrentFiscalYearInfo(ctx.ledgerId),
   ]);
   const budgets = (budgetData ?? []) as Budget[];
   const claims = (claimData ?? []) as MemberClaimRow[];
@@ -143,10 +154,18 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
           {ok}
         </p>
       )}
+      {notice && (
+        <p role="status" className="rounded-[10px] border border-amber-500/30 bg-amber-500/12 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
+          {notice}
+        </p>
+      )}
 
       {budgets.length > 0 && (
         <section className="grid gap-2">
-          <h2 className="text-sm font-semibold text-muted">내 청구 항목 남은 예산</h2>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold text-muted">내 청구 항목 남은 예산</h2>
+            <span className="num text-xs text-muted">{fiscal.fiscalYear} 회계연도 기준</span>
+          </div>
           <ul className="grid gap-2 sm:grid-cols-2">
             {budgets.map((b) => (
               <li key={b.category_id} className="grid gap-1 rounded-xl bg-surface px-3 py-3">
@@ -190,7 +209,14 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
                     <div className="flex items-center justify-between gap-3 text-xs text-muted">
                       <span className="min-w-0 truncate">
                         {formatDayLabel(c.occurred_on)} · {(c.category_id && pathOf.get(c.category_id)) || ""} ·{" "}
-                        {c.no_receipt_reason ? "영수증 없음" : `영수증 ${receiptCount}장`}
+                        {(() => {
+                          const rs = receiptState(receiptCount, c.no_receipt_reason);
+                          return rs.kind === "missing_reason" ? (
+                            <span className="font-medium text-amber-800 dark:text-amber-300">{rs.label}</span>
+                          ) : (
+                            rs.label
+                          );
+                        })()}
                       </span>
                       <span className={`shrink-0 rounded-full px-2 py-0.5 ${CLAIM_STATUS[c.status].className}`}>
                         {CLAIM_STATUS[c.status].label}

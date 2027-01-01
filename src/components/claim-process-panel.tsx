@@ -37,6 +37,7 @@ export function ClaimProcessPanel({
   categoryRemaining,
   bankBalance,
   today,
+  fiscalYear,
 }: {
   claimId: string;
   amount: number;
@@ -44,6 +45,7 @@ export function ClaimProcessPanel({
   categoryRemaining: number;
   bankBalance: number;
   today: string;
+  fiscalYear: number;
 }) {
   const [mode, setMode] = useState<"idle" | "complete" | "reject">("idle");
   const [postedOn, setPostedOn] = useState(today);
@@ -70,6 +72,7 @@ export function ClaimProcessPanel({
             )}
           </div>
           {categoryLabel && <span className="text-xs text-muted">{categoryLabel}</span>}
+          <span className="num text-xs text-muted">{fiscalYear} 회계연도 기준</span>
 
           <div className="my-1 border-t border-line" />
 
