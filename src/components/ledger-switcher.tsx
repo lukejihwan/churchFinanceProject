@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { LedgerSummary } from "@/lib/ledger";
@@ -18,6 +18,7 @@ export function LedgerSwitcher({
   canCreateLedger: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [isPending, startTransition] = useTransition();
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -50,17 +51,29 @@ export function LedgerSwitcher({
     };
   }, [open]);
 
+  function handleSelectLedger(ledgerId: string) {
+    setOpen(false);
+    if (ledgerId === currentId) return;
+    const formData = new FormData();
+    formData.set("ledger_id", ledgerId);
+    startTransition(async () => {
+      await selectLedger(formData);
+    });
+  }
+
   return (
     <div ref={rootRef} className="relative min-w-0">
       <button
         ref={buttonRef}
         type="button"
+        disabled={isPending}
+        aria-busy={isPending}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         aria-label={`현재 장부: ${current?.name ?? ""} 장부. 장부 선택 메뉴 열기`}
         onClick={() => setOpen((v) => !v)}
-        className="flex min-h-10 max-w-[11rem] items-center gap-1 rounded-lg px-2 py-1 text-left text-lg font-bold hover:bg-surface sm:max-w-[16rem]"
+        className="flex min-h-10 max-w-[11rem] items-center gap-1 rounded-lg px-2 py-1 text-left text-lg font-bold hover:bg-surface disabled:opacity-60 sm:max-w-[16rem]"
       >
         <span className="truncate">{current?.name ?? "장부"} 장부</span>
         <svg
@@ -87,26 +100,24 @@ export function LedgerSwitcher({
           {ledgers.map((l) => {
             const isCurrent = l.id === currentId;
             return (
-              <form key={l.id} action={selectLedger} role="none">
-                <input type="hidden" name="ledger_id" value={l.id} />
-                <button
-                  type="submit"
-                  role="menuitem"
-                  aria-current={isCurrent ? "true" : undefined}
-                  onClick={() => setOpen(false)}
-                  className={`flex min-h-10 w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-accent-soft ${
-                    isCurrent ? "font-semibold text-accent" : ""
-                  }`}
-                >
-                  <span className="truncate">{l.name}</span>
-                  {isCurrent && (
-                    <span aria-hidden="true" className="shrink-0 text-accent">
-                      ✓
-                    </span>
-                  )}
-                  {isCurrent && <span className="sr-only">(현재 장부)</span>}
-                </button>
-              </form>
+              <button
+                key={l.id}
+                type="button"
+                role="menuitem"
+                aria-current={isCurrent ? "true" : undefined}
+                onClick={() => handleSelectLedger(l.id)}
+                className={`flex min-h-10 w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-accent-soft ${
+                  isCurrent ? "font-semibold text-accent" : ""
+                }`}
+              >
+                <span className="truncate">{l.name}</span>
+                {isCurrent && (
+                  <span aria-hidden="true" className="shrink-0 text-accent">
+                    ✓
+                  </span>
+                )}
+                {isCurrent && <span className="sr-only">(현재 장부)</span>}
+              </button>
             );
           })}
           {canCreateLedger && (
