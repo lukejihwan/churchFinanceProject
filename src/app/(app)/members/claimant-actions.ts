@@ -5,86 +5,55 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getLedgerContext, isTreasurer } from "@/lib/ledger";
 
-// 청구 항목 지정·조회 범위 변경·해제. 모두 로그인한 회계담당 권한으로 처리해
-// DB 권한 규칙(자기 부서만)과 검증(같은 부서의 항목·구성원만)이 그대로 적용된다.
+// 구성원 한 명의 청구 항목 지정을 체크한 목록과 똑같이 맞춘다.
+// 추가·삭제·조회 범위 변경은 DB 함수 set_claimant_categories 가 한 번에 처리하고,
+// 권한 검사(해당 장부의 회계담당 또는 전체 관리자)도 함수 안에서 한다.
+// 조회 범위 선택은 화면에서 숨겼으므로 모든 항목을 '본인 청구만'(own)으로 보낸다.
 
-type Scope = "own" | "category";
+type SaveResult = { added?: number; removed?: number; changed?: number; merged?: number };
 
-function parseScope(value: FormDataEntryValue | null): Scope | null {
-  return value === "own" || value === "category" ? value : null;
+function back(memberId: string, params: Record<string, string>): never {
+  redirect(`/members/${memberId}?${new URLSearchParams(params).toString()}`);
 }
 
-function back(memberId: string, params: { error?: string; ok?: string }): never {
-  redirect(`/members/${memberId}?${new URLSearchParams(params as Record<string, string>).toString()}`);
+function summaryText(r: SaveResult): string {
+  const added = r.added ?? 0;
+  const removed = r.removed ?? 0;
+  const merged = r.merged ?? 0;
+  const parts: string[] = [];
+  if (added > 0) parts.push(`${added}개 추가`);
+  if (removed > 0) parts.push(`${removed}개 해제`);
+  if (merged > 0) parts.push(`상위 항목으로 합치기 ${merged}개`);
+  return parts.length > 0 ? `청구 항목을 저장했습니다. ${parts.join(" · ")}` : "청구 항목을 저장했습니다.";
 }
 
-async function requireTreasurer() {
+export async function saveClaimantCategories(formData: FormData) {
   const ctx = await getLedgerContext();
-  if (!isTreasurer(ctx.role)) redirect("/");
-  return ctx;
-}
+  if (!isTreasurer(ctx.role)) redirect("/claims");
 
-function friendly(message: string): string {
-  if (message.includes("duplicate key") || message.includes("category_claimants_category_id_user_id_key")) {
-    return "이미 지정된 항목입니다. 조회 범위를 바꾸려면 아래 목록에서 바꾸세요.";
+  const memberId = String(formData.get("member_id") ?? "");
+  const categoryIds = [...new Set(formData.getAll("category_id").map(String).filter(Boolean))];
+
+  const supabase = await createClient();
+  const { data: member } = await supabase
+    .from("ledger_members")
+    .select("id, user_id, role")
+    .eq("id", memberId)
+    .eq("ledger_id", ctx.ledgerId)
+    .maybeSingle();
+  if (!member) redirect("/members?error=" + encodeURIComponent("구성원을 찾을 수 없습니다."));
+  if (member.role !== "member") {
+    back(member.id, { error: "회계담당은 청구 항목을 따로 지정하지 않아도 됩니다." });
   }
-  return message;
-}
 
-export async function addClaimant(formData: FormData) {
-  const ctx = await requireTreasurer();
-  const memberId = String(formData.get("member_id"));
-  const userId = String(formData.get("user_id"));
-  const categoryId = String(formData.get("category_id") ?? "");
-  const scope = parseScope(formData.get("view_scope"));
-  if (!categoryId) back(memberId, { error: "항목을 고르세요." });
-  if (!scope) back(memberId, { error: "조회 범위를 고르세요." });
+  const { data, error } = await supabase.rpc("set_claimant_categories", {
+    p_ledger_id: ctx.ledgerId,
+    p_user_id: member.user_id,
+    p_items: categoryIds.map((id) => ({ category_id: id, view_scope: "own" })),
+  });
+  if (error) back(member.id, { error: error.message });
 
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("category_claimants")
-    .insert({ ledger_id: ctx.ledgerId, category_id: categoryId, user_id: userId, view_scope: scope });
-  if (error) back(memberId, { error: friendly(error.message) });
-  revalidatePath(`/members/${memberId}`);
+  revalidatePath(`/members/${member.id}`);
   revalidatePath("/members");
-  back(memberId, { ok: "청구 항목을 지정했습니다." });
-}
-
-export async function changeClaimantScope(formData: FormData) {
-  const ctx = await requireTreasurer();
-  const memberId = String(formData.get("member_id"));
-  const claimantId = String(formData.get("claimant_id"));
-  const scope = parseScope(formData.get("view_scope"));
-  if (!scope) back(memberId, { error: "조회 범위를 고르세요." });
-
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("category_claimants")
-    .update({ view_scope: scope })
-    .eq("id", claimantId)
-    .eq("ledger_id", ctx.ledgerId)
-    .select("id");
-  if (error) back(memberId, { error: friendly(error.message) });
-  if (!data?.length) back(memberId, { error: "지정 내역을 찾을 수 없습니다." });
-  revalidatePath(`/members/${memberId}`);
-  back(memberId, { ok: scope === "own" ? "본인 청구만 보도록 바꿨습니다." : "항목 전체 거래를 보도록 바꿨습니다." });
-}
-
-export async function removeClaimant(formData: FormData) {
-  const ctx = await requireTreasurer();
-  const memberId = String(formData.get("member_id"));
-  const claimantId = String(formData.get("claimant_id"));
-
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("category_claimants")
-    .delete()
-    .eq("id", claimantId)
-    .eq("ledger_id", ctx.ledgerId)
-    .select("id");
-  if (error) back(memberId, { error: friendly(error.message) });
-  if (!data?.length) back(memberId, { error: "지정 내역을 찾을 수 없습니다." });
-  revalidatePath(`/members/${memberId}`);
-  revalidatePath("/members");
-  back(memberId, { ok: "청구 항목 지정을 해제했습니다. 지금까지의 청구 기록은 남아 있습니다." });
+  back(member.id, { ok: summaryText((data ?? {}) as SaveResult) });
 }
