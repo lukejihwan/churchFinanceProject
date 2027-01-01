@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { CategoryPath } from "@/lib/ledger";
 import { uploadReceipts } from "@/lib/receipts-upload";
 import { ReceiptPicker } from "@/components/receipt-picker";
+import { DateField } from "@/components/date-field";
 import type { ClaimFormState } from "@/app/(app)/claims/actions";
 
 export type ClaimDefaults = {
@@ -78,10 +79,19 @@ export function ClaimForm({ categories, defaults, today, mode, action }: Props) 
         </select>
       </label>
 
-      <label className="grid gap-1.5">
-        <span className="text-sm text-muted">사용일</span>
-        <input id="claim-date" name="occurred_on" type="date" className="field" defaultValue={defaults.occurred_on} max={today} required />
-      </label>
+      <div className="grid gap-1.5">
+        <label htmlFor="claim-date" className="text-sm text-muted">
+          사용일
+        </label>
+        <DateField
+          id="claim-date"
+          name="occurred_on"
+          defaultValue={defaults.occurred_on}
+          max={today}
+          afterMaxMessage="미래 날짜는 입력할 수 없어요"
+          required
+        />
+      </div>
 
       <label className="grid gap-1.5">
         <span className="text-sm text-muted">내용</span>

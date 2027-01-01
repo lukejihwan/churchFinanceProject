@@ -5,6 +5,7 @@ import { categoryLabel } from "@/lib/format";
 import { useRouter } from "next/navigation";
 import { uploadReceipts } from "@/lib/receipts-upload";
 import { ReceiptPicker } from "@/components/receipt-picker";
+import { DateField } from "@/components/date-field";
 import type { CategoryPath, TransactionKind } from "@/lib/ledger";
 import type { TxFormState } from "@/app/(app)/transactions/actions";
 
@@ -146,10 +147,12 @@ function TransactionFormFields({
         </fieldset>
       )}
 
-      <label className="grid gap-1.5">
-        <span className="text-sm text-muted">날짜</span>
-        <input id="occurred_on" name="occurred_on" type="date" className="field" defaultValue={defaults.occurred_on} required />
-      </label>
+      <div className="grid gap-1.5">
+        <label htmlFor="occurred_on" className="text-sm text-muted">
+          날짜
+        </label>
+        <DateField id="occurred_on" name="occurred_on" defaultValue={defaults.occurred_on} required />
+      </div>
 
       {kind.requires_category && (
         <label className="grid gap-1.5">
