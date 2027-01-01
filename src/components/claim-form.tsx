@@ -32,7 +32,9 @@ export function ClaimForm({ categories, defaults, today, mode, action }: Props) 
   const [error, setError] = useState<string>();
   const [progress, setProgress] = useState<string>();
   const [files, setFiles] = useState<File[]>([]);
-  const [noReceipt, setNoReceipt] = useState(Boolean(defaults.no_receipt_reason));
+  // 사유는 처음 기록으로 남아 있으므로, 수정 화면에서도 실제 영수증 수를 먼저 본다.
+  const hasExistingReceipts = mode.kind === "edit" && mode.receiptCount > 0;
+  const [noReceipt, setNoReceipt] = useState(!hasExistingReceipts && Boolean(defaults.no_receipt_reason));
   const [amountText, setAmountText] = useState(defaults.amount ? defaults.amount.toLocaleString("ko-KR") : "");
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -116,18 +118,20 @@ export function ClaimForm({ categories, defaults, today, mode, action }: Props) 
         {mode.kind === "edit" && !noReceipt && (
           <p className="text-sm text-muted">첨부된 영수증 {mode.receiptCount}장 · 추가·삭제는 청구 상세 화면에서 합니다.</p>
         )}
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            id="claim-no-receipt"
-            type="checkbox"
-            name="no_receipt"
-            value="1"
-            checked={noReceipt}
-            onChange={(e) => setNoReceipt(e.target.checked)}
-            className="size-4 accent-[var(--accent)]"
-          />
-          영수증이 없어요
-        </label>
+        {!hasExistingReceipts && (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              id="claim-no-receipt"
+              type="checkbox"
+              name="no_receipt"
+              value="1"
+              checked={noReceipt}
+              onChange={(e) => setNoReceipt(e.target.checked)}
+              className="size-4 accent-[var(--accent)]"
+            />
+            영수증이 없어요
+          </label>
+        )}
         {noReceipt && (
           <input
             id="claim-no-receipt-reason"
