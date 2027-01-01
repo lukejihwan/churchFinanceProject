@@ -82,10 +82,15 @@ export async function updateClaim(id: string, _prev: ClaimFormState, formData: F
     .from("receipts")
     .select("id", { count: "exact", head: true })
     .eq("transaction_id", id);
+  // 영수증이 있으면 수정 화면에서 '영수증이 없어요'를 쓰지 않는다.
+  if ((count ?? 0) > 0) formData.delete("no_receipt");
   const parsed = await parseClaim(formData, count ?? 0);
   if (typeof parsed === "string") return { error: parsed };
 
-  const { data, error } = await supabase.from("transactions").update(parsed).eq("id", id).select("id");
+  // 영수증이 있는 청구를 수정할 때는 처음 기록한 '영수증 없음' 사유를 그대로 둔다.
+  const { no_receipt_reason, ...rest } = parsed;
+  const changes = (count ?? 0) > 0 ? rest : { ...rest, no_receipt_reason };
+  const { data, error } = await supabase.from("transactions").update(changes).eq("id", id).select("id");
   if (error) return { error: `저장하지 못했습니다: ${error.message}` };
   if (!data?.length) return { error: "이 청구를 고칠 수 없습니다." };
   revalidatePath("/claims");
