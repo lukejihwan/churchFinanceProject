@@ -134,8 +134,16 @@ export async function deleteTransactionReceipt(formData: FormData) {
     .select("storage_path");
   if (error) redirect(`/transactions/${id}?error=${encodeURIComponent(error.message)}`);
   if (!data?.length) redirect(`/transactions/${id}?error=${encodeURIComponent("영수증을 지울 수 없습니다.")}`);
-  await supabase.storage.from("receipts").remove(data.map((r) => r.storage_path));
+  const { error: storageError } = await supabase.storage
+    .from("receipts")
+    .remove(data.map((r) => r.storage_path));
   revalidatePath(`/transactions/${id}`);
   revalidatePath(`/claims/${id}`);
+  if (storageError) {
+    console.error("영수증 파일 삭제 실패", { transactionId: id, receiptId, message: storageError.message });
+    redirect(
+      `/transactions/${id}?notice=${encodeURIComponent("영수증은 지웠지만 저장된 영수증 파일은 지우지 못했습니다.")}`,
+    );
+  }
   redirect(`/transactions/${id}`);
 }

@@ -13,10 +13,10 @@ export default async function EditTransactionPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string }>;
 }) {
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error, notice } = await searchParams;
   const ctx = await requireTreasurerPage();
   const supabase = await createClient();
   const [{ data: tx }, kinds, categories] = await Promise.all([
@@ -59,6 +59,11 @@ export default async function EditTransactionPage({
       {error && (
         <p role="alert" className="rounded-[10px] border border-danger/40 px-3 py-2 text-sm text-danger">
           {error}
+        </p>
+      )}
+      {notice && !error && (
+        <p role="status" className="rounded-[10px] border border-amber-500/30 bg-amber-500/12 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
+          {notice}
         </p>
       )}
       <section className="grid gap-2">
