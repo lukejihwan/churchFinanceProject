@@ -7,6 +7,7 @@ import {
   fiscalYearRange,
   normalizeStartMonth,
 } from "@/lib/fiscal-year";
+import { getCategoryPaths } from "@/lib/ledger";
 import {
   buildLedgerWorkbook,
   safeFileName,
@@ -16,7 +17,7 @@ import {
 export const dynamic = "force-dynamic";
 
 const ENTRY_COLUMNS =
-  "id, posted_on, occurred_on, kind, kind_label, direction, category_path, description, memo, amount, signed_amount, running_balance, created_by";
+  "id, posted_on, occurred_on, kind, kind_label, direction, category_id, category_path, description, memo, amount, signed_amount, running_balance, created_by";
 const PAGE_SIZE = 1000;
 const IN_CHUNK = 200;
 
@@ -145,7 +146,11 @@ export async function GET(request: NextRequest) {
       receiptNumbers.set(txId, list.sort((a, b) => a - b).map((n) => `#${n}`).join(", "));
     }
 
+    // 시트 2의 항목 트리 (숨긴 항목 포함, 항목 화면과 같은 순서)
+    const categories = await getCategoryPaths(ledger.id);
+
     const buffer = await buildLedgerWorkbook({
+      categories,
       ledgerName: ledger.name,
       year,
       start,
