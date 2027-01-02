@@ -133,7 +133,7 @@ export default async function StatsPage({
       )}
 
       {roots.length > 0 ? (
-        <StatsTree roots={roots} total={total} />
+        <StatsTree roots={roots} total={total} fiscalYear={year} />
       ) : (
         <p className="py-8 text-center text-sm text-muted">등록된 항목이 없습니다.</p>
       )}

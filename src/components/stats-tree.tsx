@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
+import { UNASSIGNED_FILTER, withLedgerFilter } from "@/lib/ledger-filter";
 import type { StatsAmounts, StatsNode } from "@/lib/stats";
 import { executionRate, hasNoIncome, isOverBudget } from "@/lib/stats";
 
@@ -68,9 +70,9 @@ function Balance({ a }: { a: StatsAmounts }) {
   return <span className={`num ${a.balance < 0 ? "font-semibold text-danger" : ""}`}>{fmt(a.balance)}</span>;
 }
 
-type Props = { roots: StatsNode[]; total: StatsAmounts };
+type Props = { roots: StatsNode[]; total: StatsAmounts; fiscalYear: number };
 
-export function StatsTree({ roots, total }: Props) {
+export function StatsTree({ roots, total, fiscalYear }: Props) {
   // 처음에는 하위 항목을 모두 펼쳐서 보여 준다.
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [opened, setOpened] = useState<Set<string>>(new Set());
@@ -148,7 +150,24 @@ export function StatsTree({ roots, total }: Props) {
   };
 
   const pcCols =
-    "grid grid-cols-[minmax(220px,1.6fr)_1fr_1fr_1fr_1fr_minmax(150px,1.25fr)] items-center gap-3 px-4";
+    "grid grid-cols-[minmax(100px,1.6fr)_repeat(4,minmax(0,1fr))_minmax(70px,1fr)_88px] items-center gap-2 px-4 lg:grid-cols-[minmax(180px,1.6fr)_repeat(4,minmax(0,1fr))_minmax(120px,1.25fr)_96px] lg:gap-3";
+
+  const ledgerLink = (n: StatsNode) => (
+    <Link
+      href={withLedgerFilter(
+        `/?view=year&year=${fiscalYear}`,
+        n.unassigned ? UNASSIGNED_FILTER : n.id,
+        fiscalYear,
+      )}
+      prefetch={false}
+      aria-label={`${n.name} 장부 보기`}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+      className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg px-1 text-xs font-semibold whitespace-nowrap text-accent focus-visible:outline-2 focus-visible:outline-accent"
+    >
+      <span className="rounded-[7px] border border-accent bg-surface px-1.5 py-1">장부 보기 ›</span>
+    </Link>
+  );
 
   return (
     <section className="grid gap-2">
@@ -187,6 +206,7 @@ export function StatsTree({ roots, total }: Props) {
           <span role="columnheader" className="text-right">처리 대기</span>
           <span role="columnheader" className="text-right">잔액</span>
           <span role="columnheader">집행률</span>
+          <span role="columnheader" className="text-center">장부</span>
         </div>
         {rows.map((n) => (
           <div key={n.id} role="rowgroup" data-row={n.name}>
@@ -208,6 +228,7 @@ export function StatsTree({ roots, total }: Props) {
                   {rateText(n)}
                 </span>
               </div>
+              <div role="cell" className="flex justify-end border-l border-line">{ledgerLink(n)}</div>
             </div>
             {opened.has(n.id) && (
               <div role="row">
@@ -226,6 +247,7 @@ export function StatsTree({ roots, total }: Props) {
             <RateBar a={total} />
             <span className={`num w-12 text-right text-[13px] ${isOverBudget(total) ? "text-danger" : "text-accent"}`}>{rateText(total)}</span>
           </div>
+          <span />
         </div>
       </div>
 
@@ -248,15 +270,16 @@ export function StatsTree({ roots, total }: Props) {
                 <span className="shrink-0 text-[13px]"><Balance a={n} /></span>
               </div>
               <div style={{ paddingLeft: `${n.depth * 16 + 24}px` }}>
-                <div className="num mt-0.5 flex items-center justify-between gap-1 whitespace-nowrap text-[11px] text-muted">
+                <div className="num mt-0.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-muted">
                   <span>수입 {fmt(n.income)} · 지출 {fmt(n.spent)}</span>
                   <span>
                     대기 {fmt(n.pending)} ·{" "}
                     <span className={`font-semibold ${isOverBudget(n) ? "text-danger" : "text-accent"}`}>{rateText(n)}</span>
                   </span>
                 </div>
-                <div className="mt-1 flex">
+                <div className="-mb-2 flex items-center gap-2.5">
                   <RateBar a={n} thin />
+                  <div className="-mr-1">{ledgerLink(n)}</div>
                 </div>
               </div>
             </div>
